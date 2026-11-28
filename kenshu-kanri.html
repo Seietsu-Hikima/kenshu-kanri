@@ -215,21 +215,42 @@ function progress(c){
   const overdue = ss.filter(s=>!s.done && s.date && s.date<t);
   return {done,total,next,overdue,complete: total>0 && done>=total};
 }
-function certFor(cid){ return state.certs.find(k=>k.clientId===cid && !k.voided); }
+function certsOf(cid){ return state.certs.filter(k=>k.clientId===cid && !k.voided); }
+function certFor(cid){ return certsOf(cid)[0]; }
+// 修了書がまだ出ていない受講者。受講者未登録なら企業宛1枚（null）
+function pendingPeople(c){
+  const ks=certsOf(c.id); const ps=(c.participants||[]).filter(p=>p.name&&p.name.trim());
+  if(!ps.length) return ks.length?[]:[null];
+  return ps.filter(p=>!ks.some(k=>k.participantId===p.id));
+}
+function certOfPerson(c,p){ return certsOf(c.id).find(k=>k.participantId===p.id); }
 function clientName(id){ const c=state.clients.find(c=>c.id===id); return c?c.name:"（削除された研修先）"; }
 function pips(done,total){ let h='<span class="pips" aria-label="'+done+'/'+total+'回">'; for(let i=0;i<total;i++) h+='<i class="'+(i<done?"on":"")+'"></i>'; return h+"</span>"; }
 
 /* ---------- certificate auto-issue ---------- */
+let issuing=false;
 async function maybeIssue(c){
   const p = progress(c);
-  if(!p.complete || certFor(c.id) || !state.db) return;
-  const year = new Date().getFullYear();
-  const seq = state.certs.filter(k=>String(k.number||"").startsWith(year+"-")).length + 1;
-  const lastDate = (c.sessions||[]).map(s=>s.date).filter(Boolean).sort().pop() || todayStr();
-  const id = "cert-"+uid();
-  const doc = { clientId:c.id, clientName:c.name, program:c.program||"", trainer:c.trainer||"", totalSessions:p.total, completedOn:lastDate, issuedAt:new Date().toISOString(), number:`${year}-${String(seq).padStart(3,"0")}`, recipients:c.recipients||"", voided:false };
-  await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).set(doc));
-  toast(`全${p.total}回が完了しました。修了書 No.${doc.number} を発行しました。`);
+  if(!p.complete || !state.db || issuing) return;
+  const pend = pendingPeople(c);
+  if(!pend.length) return;
+  issuing=true;
+  try{
+    const year = new Date().getFullYear();
+    let seq = state.certs.map(k=>String(k.number||"")).filter(n=>n.startsWith(year+"-")).map(n=>Number(n.split("-")[1])||0).reduce((a,b)=>Math.max(a,b),0);
+    const lastDate = (c.sessions||[]).map(s=>s.date).filter(Boolean).sort().pop() || todayStr();
+    const nums=[];
+    for(const person of pend){
+      seq++;
+      const id = "cert-"+uid();
+      const doc = { clientId:c.id, clientName:c.name, program:c.program||"", trainer:c.trainer||"", totalSessions:p.total, completedOn:lastDate, issuedAt:new Date().toISOString(), number:`${year}-${String(seq).padStart(3,"0")}`,
+        participantId: person?person.id:"", recipientName: person?person.name.trim():"", recipientDept: person?(person.dept||"").trim():"", voided:false };
+      state.certs.push({id,...doc});
+      await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).set(doc));
+      nums.push(doc.number);
+    }
+    toast(pend[0] ? `修了書を${nums.length}名分発行しました（No.${nums[0]}${nums.length>1?"〜"+nums[nums.length-1]:""}）` : `全${p.total}回が完了しました。修了書 No.${nums[0]} を発行しました（受講者未登録のため企業宛）。`);
+  } finally { issuing=false; render(); }
 }
 
 /* ---------- views ---------- */
@@ -305,12 +326,12 @@ function sortedClients(){
   return [...state.clients].sort((a,b)=>{ const pa=progress(a), pb=progress(b); if(pa.complete!==pb.complete) return pa.complete?1:-1; return ((pa.next&&pa.next.date)||"9999").localeCompare((pb.next&&pb.next.date)||"9999"); });
 }
 function clientCard(c){
-  const p=progress(c); const k=certFor(c.id);
-  const right = p.complete ? (k?`<span class="stamp" title="修了書 No.${esc(k.number)}">修了</span>`:`<span class="pill seal">修了書 未発行</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
+  const p=progress(c); const pend=pendingPeople(c);
+  const right = p.complete ? (!pend.length?`<span class="stamp" title="修了書 ${certsOf(c.id).length}件発行済">修了</span>`:`<span class="pill seal">修了書 未発行${pend[0]?" "+pend.length+"名":""}</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
   return `<button class="client" data-open="${esc(c.id)}" aria-current="${state.selected===c.id}">
     <div><div class="name">${esc(c.name)}</div></div>
     <div>${right}</div>
-    <div class="sub">${pips(p.done,p.total)}<span>${esc(c.program||"研修名未入力")}</span>
+    <div class="sub">${pips(p.done,p.total)}<span>${esc(c.program||"研修名未入力")}</span>${(c.participants||[]).length?`<span>受講者 ${c.participants.length}名</span>`:""}
       ${p.complete?`<span>完了</span>`:`<span>次回：${p.next?`第${p.next.no}回 ${fmtDate(p.next.date)}`:"—"}</span>`}
       ${p.overdue.length?`<span class="pill warn">実施確認待ち ${p.overdue.length}</span>`:""}
     </div></button>`;
@@ -327,14 +348,15 @@ function clientsView(){
   </div>`;
 }
 function clientDetail(c){
-  const p=progress(c); const k=certFor(c.id);
+  const p=progress(c); const pend=pendingPeople(c); const issuedN=certsOf(c.id).length;
+  const ps=c.participants||[];
   const exp = state.expenses.filter(e=>e.clientId===c.id);
   const expTotal = exp.reduce((n,e)=>n+(Number(e.amount)||0),0);
   const confirming = state.confirm && state.confirm.type==="client" && state.confirm.id===c.id;
   return `<div class="panel accent stack" data-client="${esc(c.id)}">
     <div class="row between">
       <div class="stack" style="gap:8px"><div class="row"><span class="pill solid">${p.complete?"修了":"進行中"}</span>${c.program?`<span class="pill ink">${esc(c.program)}</span>`:""}</div><h2 style="font-size:22px">${esc(c.name)}</h2><div class="note">${pips(p.done,p.total)} <span class="num">${p.done}/${p.total}回 実施済</span></div></div>
-      ${p.complete?(k?`<div class="row"><span class="stamp">修了</span><span class="note">修了書 No.${esc(k.number)}<br>${fmtDate(k.completedOn)} 修了</span></div>`:`<button class="btn primary w" data-act="issue">修了書を発行</button>`):`<span class="pill ink">次回 ${p.next?`第${p.next.no}回 ${fmtShort(p.next.date)}`:"—"}</span>`}
+      ${p.complete?(!pend.length?`<div class="row"><span class="stamp">修了</span><span class="note">修了書 ${issuedN}件 発行済</span></div>`:`<button class="btn primary w" data-act="issue">修了書を発行${pend[0]?`（${pend.length}名）`:""}</button>`):`<span class="pill ink">次回 ${p.next?`第${p.next.no}回 ${fmtShort(p.next.date)}`:"—"}</span>`}
     </div>
     <div class="grid g2">
       <label class="f">企業名<input id="c-name" data-cf="name" value="${esc(c.name)}"></label>
@@ -343,9 +365,26 @@ function clientDetail(c){
       <label class="f">講師<input id="c-trainer" data-cf="trainer" value="${esc(c.trainer)}"></label>
       <label class="f">合計回数
         <select id="c-total" data-cf="totalSessions">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}" ${Number(c.totalSessions)===n?"selected":""}>${n}回</option>`).join("")}</select></label>
-      <label class="f">受講者（修了書の宛名・任意）<input id="c-recipients" data-cf="recipients" value="${esc(c.recipients)}" placeholder="例：営業部 受講者12名"></label>
+      <label class="f">会場・形式<input id="c-venue" data-cf="venue" value="${esc(c.venue)}" placeholder="例：先方本社 / オンライン"></label>
     </div>
     <label class="f">メモ<textarea id="c-memo" data-cf="memo">${esc(c.memo)}</textarea></label>
+
+    <div class="stack" style="gap:10px">
+      <div class="row between"><h3>受講者（${ps.length}名）</h3><span class="note">ここに登録した氏名が、修了書の宛名になります</span></div>
+      ${ps.length?`<div class="tablewrap"><table>
+        <thead><tr><th>No.</th><th>氏名</th><th>部署・役職</th><th>修了書</th><th></th></tr></thead>
+        <tbody>${ps.map((q,i)=>{ const k=certOfPerson(c,q); return `<tr>
+          <td class="num">${i+1}</td>
+          <td><input id="pt-name-${i}" data-pf="name" data-pi="${i}" value="${esc(q.name)}" style="width:170px"></td>
+          <td><input id="pt-dept-${i}" data-pf="dept" data-pi="${i}" value="${esc(q.dept)}" placeholder="任意" style="width:170px"></td>
+          <td>${k?`<span class="pill seal">No.${esc(k.number)}</span>`:(p.complete?'<span class="pill warn">未発行</span>':'<span class="muted">修了後に発行</span>')}</td>
+          <td><button class="btn small danger w" data-ptdel="${i}">削除</button></td>
+        </tr>`; }).join("")}</tbody></table></div>`:`<div class="empty" style="padding:16px"><b>受講者が未登録です</b>未登録のまま全回完了すると、企業宛の修了書が1枚発行されます。</div>`}
+      <label class="f">受講者を追加（1行に1名。「氏名,部署」のように書くと部署も入ります）
+        <textarea id="pt-add" placeholder="山田 太郎,営業部&#10;佐藤 花子,総務部&#10;鈴木 一郎"></textarea></label>
+      <div class="row"><button class="btn small primary w" data-act="pt-add">受講者を追加</button>
+        <span class="note">修了書は発行時の氏名で記録されます。発行後に氏名を直した場合は、修了書タブで取り消してから発行し直してください。</span></div>
+    </div>
 
     <div>
       <h3 style="margin-bottom:8px">回ごとの日程</h3>
@@ -446,28 +485,28 @@ function expensesView(){
 
 function certsView(){
   const list=[...state.certs].sort((a,b)=>(b.issuedAt||"").localeCompare(a.issuedAt||""));
-  const pending=state.clients.filter(c=>progress(c).complete && !certFor(c.id));
+  const pending=state.clients.filter(c=>progress(c).complete && pendingPeople(c).length);
   return `<div class="stack">
     <div class="tpl">
       <h2>修了書テンプレート：未設定</h2>
       <p class="note" style="margin:6px 0 10px">テンプレートを設定すると、発行済みの記録から修了書を作成できるようになります。差し込みに使う項目は次のとおりです。</p>
-      <div class="row" style="gap:6px">${["企業名","研修名","受講者","講師","合計回数","修了日","証書番号","発行日"].map(x=>`<code>{${x}}</code>`).join("")}</div>
+      <div class="row" style="gap:6px">${["受講者名","部署","企業名","研修名","講師","合計回数","修了日","証書番号","発行日"].map(x=>`<code>{${x}}</code>`).join("")}</div>
     </div>
     ${pending.length?`<div class="banner">全回完了しているのに修了書が未発行の研修先：${pending.map(c=>esc(c.name)).join("、")}</div>`:""}
     <section class="stack">
       <h2>発行記録</h2>
       ${list.length?`<div class="tablewrap"><table>
-        <thead><tr><th>証書番号</th><th>企業名</th><th>研修名</th><th>受講者</th><th class="r">回数</th><th>修了日</th><th>発行日</th><th>状態</th><th></th></tr></thead>
+        <thead><tr><th>証書番号</th><th>受講者名</th><th>企業名</th><th>研修名</th><th class="r">回数</th><th>修了日</th><th>発行日</th><th>状態</th><th></th></tr></thead>
         <tbody>${list.map(k=>`<tr>
           <td class="num" style="font-weight:600">No.${esc(k.number)}</td>
-          <td>${esc(k.clientName)}</td><td>${esc(k.program)}</td><td>${esc(k.recipients)||"—"}</td>
+          <td style="font-weight:600">${esc(k.recipientName||k.recipients)||'<span class="muted" style="font-weight:400">（企業宛）</span>'}${k.recipientDept?`<div class="note" style="font-weight:400">${esc(k.recipientDept)}</div>`:""}</td><td>${esc(k.clientName)}</td><td>${esc(k.program)}</td>
           <td class="r num">全${esc(k.totalSessions)}回</td>
           <td class="num">${fmtDate(k.completedOn)}</td>
           <td class="num">${fmtDate((k.issuedAt||"").slice(0,10))}</td>
           <td>${k.voided?'<span class="pill">取消</span>':'<span class="pill seal">発行済</span>'}</td>
           <td>${k.voided?"":(state.confirm&&state.confirm.type==="cert"&&state.confirm.id===k.id?`<button class="btn small danger w" data-void-yes="${esc(k.id)}">取り消す</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small danger w" data-void="${esc(k.id)}">取消</button>`)}</td>
         </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>発行済みの修了書はまだありません</b>研修先の全回を「実施済」にすると、ここに自動で記録されます。</div>`}
-      <p class="note">取り消した修了書は記録として残り、同じ研修先で再度全回完了させると新しい番号で発行されます。</p>
+      <p class="note">修了書は受講者1名につき1枚、証書番号を付けて発行します。取り消した修了書は記録として残り、研修先の画面の「修了書を発行」から新しい番号で発行し直せます。</p>
     </section>
   </div>`;
 }
@@ -487,7 +526,7 @@ document.addEventListener("click", async ev=>{
   if(act==="cancel"){ state.confirm=null; render(); return; }
   if(act==="new-client"){
     const id="c-"+uid();
-    const c={id,name:"新しい研修先",program:"",contact:"",trainer:"",recipients:"",memo:"",totalSessions:4,sessions:newSessions(4),createdAt:new Date().toISOString()};
+    const c={id,name:"新しい研修先",program:"",contact:"",trainer:"",venue:"",participants:[],memo:"",totalSessions:4,sessions:newSessions(4),createdAt:new Date().toISOString()};
     state.clients.push(c); state.selected=id; state.view="clients"; render();
     await saveClient(c); setTimeout(()=>{ const n=$("#c-name"); if(n){ n.focus(); n.select(); } },50); return;
   }
@@ -495,6 +534,18 @@ document.addEventListener("click", async ev=>{
   if(act==="del-client"&&c){ state.confirm={type:"client",id:c.id}; render(); return; }
   if(act==="del-client-yes"&&c){ state.confirm=null; await write("clients/"+c.id, ()=>state.db.doc("clients/"+c.id).delete()); state.selected=null; toast("研修先を削除しました"); return; }
   if(act==="issue"&&c){ await maybeIssue(c); return; }
+  if(act==="pt-add"&&c){
+    const ta=$("#pt-add"); const lines=(ta?ta.value:"").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    if(!lines.length){ toast("氏名を1行に1名ずつ入力してください"); ta&&ta.focus(); return; }
+    c.participants=[...(c.participants||[]), ...lines.map(l=>{ const [name,...rest]=l.split(/[,，、\t]/); return {id:"p-"+uid(), name:(name||"").trim(), dept:rest.join(" ").trim()}; }).filter(q=>q.name)];
+    if(ta) ta.value="";
+    render(); await saveClient(c); toast(`受講者を${lines.length}名追加しました`); return;
+  }
+  if(t.dataset.ptdel!==undefined&&c){
+    const i=Number(t.dataset.ptdel); const q=(c.participants||[])[i]; if(!q) return;
+    c.participants=c.participants.filter((_,j)=>j!==i);
+    render(); await saveClient(c); toast(`${q.name} さんを受講者から外しました`+(certOfPerson(c,q)?"（発行済みの修了書は記録に残ります）":"")); return;
+  }
   if(act==="exp-for-client"&&c){ state.editingExpense={clientId:c.id, sessionNo: progress(c).next?progress(c).next.no:""}; state.view="expenses"; render(); $("#ex-desc")?.focus(); return; }
   if(t.dataset.toggle!==undefined && c){
     const i=Number(t.dataset.toggle); const s=c.sessions[i]; s.done=!s.done;
@@ -544,6 +595,7 @@ document.addEventListener("change", async ev=>{
     }
     c[k]=el.value; render(); await saveClient(c); return;
   }
+  if(el.dataset.pf){ const q=(c.participants||[])[Number(el.dataset.pi)]; if(!q) return; q[el.dataset.pf]=el.value; render(); await saveClient(c); return; }
   if(el.dataset.sf){ c.sessions[Number(el.dataset.i)][el.dataset.sf]=el.value; render(); await saveClient(c); return; }
 });
 
