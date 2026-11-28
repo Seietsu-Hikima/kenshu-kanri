@@ -135,6 +135,10 @@ a.btn{text-decoration:none}
 .mm-tiles{position:absolute;display:grid}
 .mm-tiles img,.mm-tiles i{display:block;width:256px;height:256px;max-width:none}
 .mm-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.mm-note{margin:0 0 10px}
+.mm-wait{display:flex;flex-direction:column;gap:4px;justify-content:center;align-items:center;text-align:center;height:140px;max-width:520px;border:1px dashed var(--line);border-radius:var(--r);color:var(--muted);margin-bottom:10px;padding:0 16px}
+.mm-wait span{font-weight:600}
+.mm-wait small{font-size:12px;line-height:1.5}
 .mm-attr{font-size:11px;color:var(--muted);text-align:right;margin:3px 0 10px}
 .grp-h{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:700;color:var(--ink);margin:6px 0 -2px;letter-spacing:.04em}
 .grp-h span{font-weight:400;color:var(--muted)}
@@ -693,8 +697,9 @@ function addressPanel(sel){
 // 保存済みの地図画像（OpenStreetMap のタイル）を並べ、住所の位置にピンを立てる
 function miniMap(c, a){
   const m=c.map;
-  if(!m || !Array.isArray(m.tiles) || !m.tiles.length) return "";
-  if(String(m.address||"").trim()!==a) return `<p class="note" style="margin:0 0 10px">住所が変わったため、地図は表示していません。Claudeに「地図を更新して」と伝えると作り直せます。</p>`;
+  const same=m && String(m.address||"").trim()===a;
+  if(same && m.failed) return `<p class="note mm-note">この住所からは場所を見つけられませんでした。市区町村や町名まで入れるか、表記を変えてみてください。</p>`;
+  if(!same || !Array.isArray(m.tiles) || !m.tiles.length) return `<div class="mm-wait"><span>地図を準備中です</span><small>住所を登録・変更すると、1時間ほどで自動で地図が出ます（Claudeアプリが開いているときに作成）。</small></div>`;
   const cols=Number(m.cols)||3, rows=Number(m.rows)||3;
   const imgs=m.tiles.map(id=>/^[0-9a-f]{32}$/.test(id)?`<img src="/_blob/${id}" alt="" width="256" height="256" draggable="false">`:`<i></i>`).join("");
   return `<div class="minimap" role="img" aria-label="${esc(c.name)}の周辺の地図">
