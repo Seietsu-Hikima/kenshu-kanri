@@ -131,14 +131,6 @@ td.r,th.r{text-align:right}
 a.btn{text-decoration:none}
 .addr-name{font-weight:700;font-size:16px;margin-top:2px}
 .addr-text{margin:6px 0 10px;overflow-wrap:anywhere}
-.addr-guess{border:1px dashed var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;overflow-wrap:anywhere}
-.addr-list{display:flex;flex-direction:column}
-.addr-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line)}
-.addr-row:last-child{border-bottom:0}
-.addr-row.cur{background:var(--sky-soft)}
-.addr-rn{font-weight:600;font-size:13px}
-.addr-ra{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.addr-row.ended .addr-rn{color:var(--muted)}
 .grp-h{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:700;color:var(--ink);margin:6px 0 -2px;letter-spacing:.04em}
 .grp-h span{font-weight:400;color:var(--muted)}
 .client-list > .grp-h:first-child{margin-top:0}
@@ -659,7 +651,7 @@ function clientsView(){
       ${state.clients.length?`<p class="note" style="margin:-10px 0 0">研修先を押すとすぐ下に詳細が開きます。もう一度押すと閉じます。</p>`:""}
       <div class="client-list">${state.clients.length? clientListHTML(c?c.id:null) : `<div class="empty"><b>研修先がまだありません</b>右上の「研修先を追加」から登録できます。</div>`}</div>
     </section>
-    ${state.clients.length?addressPanel(c):""}
+    ${addressPanel(c)}
   </div>`;
 }
 /* ---------- 住所と地図 ---------- */
@@ -681,32 +673,15 @@ function mapButtons(a, small){
     <a class="btn${small?" small":""}" href="${esc(mapUrl(a))}" target="_blank" rel="noopener noreferrer">Googleマップで開く ↗</a>
     <a class="btn${small?" small":""}" href="${esc(routeUrl(a))}" target="_blank" rel="noopener noreferrer">ここへの経路 ↗</a></div>`;
 }
+// 左で企業を選んだときだけ、その企業の所在地を表示（住所が未登録なら何も出さない）
 function addressPanel(sel){
-  const g=clientGroups(); const all=[...g.dated,...g.undated,...g.done];
-  let top;
-  if(sel){
-    const a=String(sel.address||"").trim(), guess=a?"":addressGuess(sel);
-    top=`<div class="addr-sel">
-      <div class="note">選択中の研修先</div>
-      <div class="addr-name">${esc(sel.name)}</div>
-      ${a?`<div class="addr-text">${esc(a)}</div>${mapButtons(a)}`
-        :`<div class="note" style="margin:6px 0">住所が未入力です。左の詳細の「住所」欄に入力すると、ここから地図を開けます。</div>
-          ${guess?`<div class="addr-guess"><div class="note">研修の場所に入っている住所</div><div>${esc(guess)}</div><button class="btn small w" data-act="addr-use" data-addr="${esc(guess)}">この住所を登録する</button></div>`:""}`}
-    </div>`;
-  } else {
-    top=`<p class="note" style="margin:0">研修先を選ぶと、ここに住所と地図へのボタンが出ます。</p>`;
-  }
-  const rows=all.map(c=>{ const a=String(c.address||"").trim(); const ended=progress(c).complete;
-    return `<div class="addr-row${ended?" ended":""}${sel&&sel.id===c.id?" cur":""}">
-      <div style="min-width:0"><div class="addr-rn">${esc(c.name)}</div><div class="addr-ra">${a?esc(a):"住所未入力"}</div></div>
-      ${a?`<a class="btn small" href="${esc(mapUrl(a))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(c.name)}の地図を開く">地図 ↗</a>`:""}
-    </div>`; }).join("");
+  const a = sel ? String(sel.address||"").trim() : "";
+  if(!a) return "";
   return `<aside class="panel accent addr-panel">
     <h2>所在地</h2>
-    ${top}
-    <h3 style="margin:18px 0 6px">研修先の住所一覧</h3>
-    <div class="addr-list">${rows}</div>
-    <p class="note" style="margin:10px 0 0">地図はGoogleマップの新しいタブで開きます。</p>
+    <div class="addr-name">${esc(sel.name)}</div>
+    <div class="addr-text">${esc(a)}</div>
+    ${mapButtons(a)}
   </aside>`;
 }
 function clientDetail(c){
