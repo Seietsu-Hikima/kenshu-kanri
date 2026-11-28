@@ -346,7 +346,7 @@ function homeView(){
       <section class="panel">
         <div class="row between"><h2>研修先の進み具合</h2><button class="btn small w" data-act="new-client">＋ 研修先を追加</button></div>
         <div class="client-list" style="margin-top:12px">
-        ${state.clients.length? sortedClients().map(c=>clientCard(c)).join("") : `<div class="empty"><b>研修先がまだありません</b>「研修先を追加」から企業名と合計回数を登録してください。</div>`}
+        ${state.clients.length? sortedClients().map(c=>clientCard(c) + (state.selected===c.id ? clientDetail(c) : "")).join("") : `<div class="empty"><b>研修先がまだありません</b>「研修先を追加」から企業名と合計回数を登録してください。</div>`}
         </div>
       </section>
     </div>
@@ -681,10 +681,12 @@ function newSessions(n, existing=[]){
 
 document.addEventListener("click", async ev=>{
   const t=ev.target.closest("button"); if(!t) return;
-  if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; render(); return; }
+  if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; if(state.view==="home") state.selected=null; render(); return; }
   if(t.dataset.open){
-    const same = state.view==="clients" && state.selected===t.dataset.open;
-    state.selected = same ? null : t.dataset.open; state.view="clients"; state.confirm=null; render();
+    // ホームのカードはホームの中で開閉、それ以外（次の予定の「開く」など）は研修先画面へ
+    const stay = state.view==="home" && t.classList.contains("client");
+    const same = (stay || state.view==="clients") && state.selected===t.dataset.open;
+    state.selected = same ? null : t.dataset.open; if(!stay) state.view="clients"; state.confirm=null; render();
     if(!same){ const card=document.querySelector(`#view .client[data-open="${CSS.escape(state.selected)}"]`); card&&card.scrollIntoView({block:"start",behavior:"smooth"}); }
     return;
   }
