@@ -369,13 +369,11 @@ function clientCard(c){
 
 function clientsView(){
   const c = state.clients.find(c=>c.id===state.selected);
-  return `<div class="two">
-    <section class="stack">
+  return `<section class="stack" style="max-width:980px">
       <div class="row between"><h2>研修先一覧</h2><button class="btn primary small w" data-act="new-client">＋ 研修先を追加</button></div>
-      <div class="client-list">${state.clients.length? sortedClients().map(clientCard).join("") : `<div class="empty"><b>研修先がまだありません</b>右上の「研修先を追加」から登録できます。</div>`}</div>
-    </section>
-    <section>${c? clientDetail(c) : `<div class="empty"><b>研修先を選んでください</b>左の一覧から選ぶと、回ごとの日程や実施状況を編集できます。</div>`}</section>
-  </div>`;
+      ${state.clients.length?`<p class="note" style="margin:-10px 0 0">研修先を押すとすぐ下に詳細が開きます。もう一度押すと閉じます。</p>`:""}
+      <div class="client-list">${state.clients.length? sortedClients().map(x=> clientCard(x) + (c&&x.id===c.id ? clientDetail(c) : "")).join("") : `<div class="empty"><b>研修先がまだありません</b>右上の「研修先を追加」から登録できます。</div>`}</div>
+    </section>`;
 }
 function clientDetail(c){
   const p=progress(c); const pend=pendingPeople(c); const issuedN=certsOf(c.id).length;
@@ -686,7 +684,9 @@ document.addEventListener("click", async ev=>{
   if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; render(); return; }
   if(t.dataset.open){
     const same = state.view==="clients" && state.selected===t.dataset.open;
-    state.selected = same ? null : t.dataset.open; state.view="clients"; state.confirm=null; render(); return;
+    state.selected = same ? null : t.dataset.open; state.view="clients"; state.confirm=null; render();
+    if(!same){ const card=document.querySelector(`#view .client[data-open="${CSS.escape(state.selected)}"]`); card&&card.scrollIntoView({block:"start",behavior:"smooth"}); }
+    return;
   }
   if(state.readonly && t.classList.contains("w")) return;
   const act=t.dataset.act;
