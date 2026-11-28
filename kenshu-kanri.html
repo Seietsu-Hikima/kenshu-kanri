@@ -1,0 +1,586 @@
+<title>研修管理帳</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* Layout: 左に縦ナビ（アイコン＋ラベル）、右に上部バー＋白いカード。カードは左端の青ラインで区切る。 */
+:root{
+  --bg:#f3f6f9; --surface:#ffffff; --surface-2:#eef3f8; --line:#dde5ee;
+  --fg:#2a3442; --muted:#6a7686;
+  --ink:#1f6fb2; --ink-strong:#175a93; --ink-soft:#e3f0fb; --sky:#45a6dc; --sky-soft:#e8f5fc;
+  --seal:#d0453a; --seal-soft:#fdecea;
+  --ok:#1f8a6a; --ok-soft:#e1f4ee; --warn:#a66a00; --warn-soft:#fdf2db;
+  --shadow:0 1px 2px rgba(31,70,110,.06),0 2px 6px rgba(31,70,110,.05);
+  --font-body:"Noto Sans JP","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+  --font-head:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;
+  --r:6px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111821; --surface:#18212d; --surface-2:#1f2a38; --line:#2c3a4c;
+  --fg:#e3e9f0; --muted:#97a4b5; --ink:#6fb0ec; --ink-strong:#8fc2f2; --ink-soft:#1c3048; --sky:#62b8e6; --sky-soft:#17303f;
+  --seal:#f07c70; --seal-soft:#3a2221; --ok:#5fcfa6; --ok-soft:#173329; --warn:#e6b955; --warn-soft:#372e17;
+  --shadow:none; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111821; --surface:#18212d; --surface-2:#1f2a38; --line:#2c3a4c;
+  --fg:#e3e9f0; --muted:#97a4b5; --ink:#6fb0ec; --ink-strong:#8fc2f2; --ink-soft:#1c3048; --sky:#62b8e6; --sky-soft:#17303f;
+  --seal:#f07c70; --seal-soft:#3a2221; --ok:#5fcfa6; --ok-soft:#173329; --warn:#e6b955; --warn-soft:#372e17;
+  --shadow:none; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.65;border-top:4px solid var(--ink)}
+h1,h2,h3{font-family:var(--font-head);text-wrap:balance;margin:0;font-weight:700}
+h1{font-size:24px;letter-spacing:.02em}
+h2{font-size:17px}
+h3{font-size:15px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+/* shell */
+.app{display:grid;grid-template-columns:168px minmax(0,1fr);min-height:100vh}
+.side{background:var(--surface);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px)}
+.brand{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;padding:14px 14px;border-radius:0 0 14px 0;margin-right:-1px}
+.brand .logo{width:34px;height:34px;border-radius:8px;background:#fff;display:grid;place-items:center;flex:none}
+.brand .logo svg{width:22px;height:22px;color:var(--ink)}
+.brand b{font-size:14px;letter-spacing:.06em;line-height:1.3}
+.side nav{display:flex;flex-direction:column;gap:4px;padding:14px 10px}
+.side .sec{font-size:11px;font-weight:700;color:#fff;background:var(--sky);border-radius:999px;padding:2px 10px;margin:8px 0 4px;letter-spacing:.06em;text-align:center}
+.nav-item{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;border-radius:10px;padding:10px 6px;color:var(--fg);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.nav-item svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nav-item:hover{background:var(--surface-2)}
+.nav-item[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
+.side .foot{margin-top:auto;border-top:1px solid var(--line);padding:12px 14px;font-size:12px;color:var(--muted)}
+.topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding-block:16px 4px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px));color:var(--muted);font-size:13px}
+.crumb span+span::before{content:">";margin:0 10px;color:var(--muted)}
+.crumb span:last-child{color:var(--fg)}
+.today{display:flex;align-items:center;gap:8px}
+.today .chip{background:var(--ink-soft);color:var(--ink);font-weight:700;font-size:12px;padding:2px 8px;border-radius:4px}
+.content{max-width:1180px;padding-block:14px 60px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
+.content>h1{margin:6px 0 22px}
+@media (max-width:760px){
+  .app{display:block}
+  .side{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;z-index:20;border-right:0;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+  .brand,.side .sec,.side .foot{display:none}
+  .side nav{flex-direction:row;padding:4px 6px;gap:2px}
+  .nav-item{flex:1;padding:6px 2px;font-size:11px}
+  .nav-item svg{width:22px;height:22px}
+  .topbar,.content{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .content{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+  h1{font-size:20px}
+}
+
+/* components */
+button,.btn{font:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:7px 14px;border-radius:var(--r);font-weight:500;font-size:13px}
+.btn:hover{border-color:var(--ink);color:var(--ink)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.primary:hover{background:var(--ink-strong);color:#fff}
+.btn.danger{color:var(--seal)}
+.btn.danger:hover{border-color:var(--seal);color:var(--seal)}
+.btn.small{padding:4px 10px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:7px 9px;width:100%;min-width:0}
+input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none;box-shadow:0 0 0 3px var(--ink-soft)}
+textarea{resize:vertical;min-height:60px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500;min-width:0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:22px 24px;box-shadow:var(--shadow)}
+.panel.accent{border-left:5px solid var(--ink)}
+@media (max-width:480px){.panel{padding:16px}}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.stack{display:flex;flex-direction:column;gap:20px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--sky);border-radius:var(--r);padding:14px 18px;box-shadow:var(--shadow)}
+.kpi .l{font-size:12px;color:var(--muted)}
+.kpi .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink-strong)}
+.kpi .v small{font-size:13px;font-weight:500;color:var(--muted);margin-left:2px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;align-items:start}
+@media (max-width:1000px){.two{grid-template-columns:minmax(0,1fr)}}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+th{font-size:12px;color:var(--ink-strong);font-weight:700;background:var(--ink-soft)}
+tr:last-child td{border-bottom:0}
+td.wrap{white-space:normal;min-width:160px}
+td.r,th.r{text-align:right}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:3px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.ink{background:var(--ink-soft);color:var(--ink)}
+.pill.seal{background:var(--seal-soft);color:var(--seal)}
+.pill.solid{background:var(--ink);color:#fff;font-size:12px;padding:3px 10px}
+.pips{display:inline-flex;gap:3px;vertical-align:middle}
+.pips i{width:12px;height:12px;border-radius:3px;border:1.5px solid var(--sky);display:block}
+.pips i.on{background:var(--ink);border-color:var(--ink)}
+.client-list{display:flex;flex-direction:column;gap:10px}
+.client{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:var(--r);padding:14px 16px;cursor:pointer;text-align:left;width:100%;color:var(--fg);box-shadow:var(--shadow)}
+.client:hover{border-left-color:var(--sky)}
+.client[aria-current="true"]{border-left-color:var(--ink);background:var(--sky-soft)}
+.client .name{font-weight:700;font-size:15px}
+.client .sub{font-size:12px;color:var(--muted);grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.stamp{display:inline-grid;place-items:center;width:44px;height:44px;border:2px solid var(--seal);color:var(--seal);border-radius:50%;font-weight:700;font-size:13px;transform:rotate(-8deg);line-height:1}
+.sched{display:flex;flex-direction:column}
+.sched .it{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
+.sched .it:last-child{border-bottom:0}
+.sched .d{font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink-strong)}
+.sched .d small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.empty{padding:28px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r);background:var(--surface)}
+.empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:4px}
+.note{font-size:12px;color:var(--muted)}
+.banner{padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-size:13px;margin-bottom:16px}
+.banner.info{background:var(--ink-soft);color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink-strong);color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;z-index:50;max-width:calc(100% - 32px)}
+@media (max-width:760px){.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+.confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-radius:var(--r);background:var(--seal-soft);color:var(--seal);font-size:13px}
+.sumcats{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px}
+.sumcats span b{font-variant-numeric:tabular-nums}
+.tpl{border:2px dashed var(--sky);border-radius:var(--r);padding:22px 24px;background:var(--sky-soft)}
+.tpl code{font-size:12px;background:var(--surface);padding:2px 7px;border-radius:4px;border:1px solid var(--line);color:var(--ink-strong)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9"/><path d="M21 7v6"/></svg></span>
+      <b>研修管理帳</b>
+    </div>
+    <nav aria-label="メニュー">
+      <button class="nav-item" data-view="home" aria-selected="true">
+        <svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>ホーム</button>
+      <div class="sec">研修</div>
+      <button class="nav-item" data-view="clients" aria-selected="false">
+        <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>研修先</button>
+      <button class="nav-item" data-view="certs" aria-selected="false">
+        <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/><path d="M9 9l2 2 4-4"/></svg>修了書</button>
+      <div class="sec">お金</div>
+      <button class="nav-item" data-view="expenses" aria-selected="false">
+        <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>経費精算</button>
+    </nav>
+    <div class="foot">全回完了で修了書を自動発行</div>
+  </aside>
+  <div>
+    <div class="topbar">
+      <div class="crumb"><span>研修管理帳</span><span id="crumb">ホーム</span></div>
+      <div class="today"><span class="chip">今日</span><span id="todayLabel" class="num"></span></div>
+    </div>
+    <div class="content">
+      <h1 id="pageTitle">ホーム</h1>
+      <div id="status" hidden></div>
+      <main id="view"></main>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s, el=document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const yen = n => "¥" + Math.round(Number(n)||0).toLocaleString("ja-JP");
+const WD = ["日","月","火","水","木","金","土"];
+const todayStr = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const fmtDate = s => { if(!s) return "未定"; const [y,m,d]=s.split("-").map(Number); const dt=new Date(y,m-1,d); return `${y}年${m}月${d}日(${WD[dt.getDay()]})`; };
+const fmtShort = s => { if(!s) return "未定"; const [y,m,d]=s.split("-").map(Number); const dt=new Date(y,m-1,d); return `${m}/${d}(${WD[dt.getDay()]})`; };
+const daysUntil = s => { if(!s) return null; const [y,m,d]=s.split("-").map(Number); const t=new Date(); t.setHours(0,0,0,0); return Math.round((new Date(y,m-1,d)-t)/86400000); };
+const CATS = ["交通費","宿泊費","会場費","教材・印刷費","飲食費","通信費","その他"];
+const PAY = ["立替（現金）","立替（個人カード）","法人カード","請求書払い"];
+const EXST = ["未精算","申請中","精算済"];
+
+const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null };
+
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2400); }
+function setStatus(msg, kind){ const s=$("#status"); if(!msg){s.hidden=true;return;} s.className="banner"+(kind?" "+kind:""); s.textContent=msg; s.hidden=false; }
+
+// one write at a time per document
+const chains = {};
+function write(path, fn){ const p=(chains[path]||Promise.resolve()).then(fn).catch(e=>{ console.error(e); if(e&&e.code==="invalid_argument"&&!state.readonly){ state.readonly=true; setStatus("この表示では保存できません（閲覧のみの権限です）。"); render(); } else if(e&&e.code==="quota_exceeded"){ toast("保存容量の上限に達しました。不要なデータを削除してください。"); } else toast("保存できませんでした。もう一度お試しください。"); throw e; }); chains[path]=p.catch(()=>{}); return p; }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+
+/* ---------- derived ---------- */
+function progress(c){
+  const ss = c.sessions||[];
+  const done = ss.filter(s=>s.done).length;
+  const total = Number(c.totalSessions)||ss.length;
+  const t = todayStr();
+  const upcoming = ss.filter(s=>!s.done).sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999"));
+  const next = upcoming.find(s=>s.date && s.date>=t) || upcoming[0] || null;
+  const overdue = ss.filter(s=>!s.done && s.date && s.date<t);
+  return {done,total,next,overdue,complete: total>0 && done>=total};
+}
+function certFor(cid){ return state.certs.find(k=>k.clientId===cid && !k.voided); }
+function clientName(id){ const c=state.clients.find(c=>c.id===id); return c?c.name:"（削除された研修先）"; }
+function pips(done,total){ let h='<span class="pips" aria-label="'+done+'/'+total+'回">'; for(let i=0;i<total;i++) h+='<i class="'+(i<done?"on":"")+'"></i>'; return h+"</span>"; }
+
+/* ---------- certificate auto-issue ---------- */
+async function maybeIssue(c){
+  const p = progress(c);
+  if(!p.complete || certFor(c.id) || !state.db) return;
+  const year = new Date().getFullYear();
+  const seq = state.certs.filter(k=>String(k.number||"").startsWith(year+"-")).length + 1;
+  const lastDate = (c.sessions||[]).map(s=>s.date).filter(Boolean).sort().pop() || todayStr();
+  const id = "cert-"+uid();
+  const doc = { clientId:c.id, clientName:c.name, program:c.program||"", trainer:c.trainer||"", totalSessions:p.total, completedOn:lastDate, issuedAt:new Date().toISOString(), number:`${year}-${String(seq).padStart(3,"0")}`, recipients:c.recipients||"", voided:false };
+  await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).set(doc));
+  toast(`全${p.total}回が完了しました。修了書 No.${doc.number} を発行しました。`);
+}
+
+/* ---------- views ---------- */
+function render(){
+  document.querySelectorAll(".nav-item[data-view]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.view===state.view)));
+  const TT={home:"ホーム",clients:"研修先",expenses:"経費精算",certs:"修了書"};
+  const sc=state.view==="clients"&&state.clients.find(c=>c.id===state.selected);
+  $("#pageTitle").textContent = state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="clients"?"研修先を管理する":"ホーム";
+  const cr=$("#crumb"); cr.textContent=TT[state.view]; cr.parentElement.querySelectorAll(".x").forEach(n=>n.remove());
+  if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
+  $("#todayLabel").textContent = fmtDate(todayStr());
+  const v=$("#view");
+  const ae=document.activeElement, fid=ae&&ae.id&&v.contains(ae)?ae.id:null;
+  let sel=null; try{ if(fid&&ae.selectionStart!=null) sel=[ae.selectionStart,ae.selectionEnd]; }catch{}
+  renderInner(v);
+  if(fid){ const n=document.getElementById(fid); if(n){ n.focus({preventScroll:true}); try{ if(sel) n.setSelectionRange(sel[0],sel[1]); }catch{} } }
+}
+function renderInner(v){
+  const loading = !(state.ready.c && state.ready.e && state.ready.k);
+  if(!state.db && state.dbChecked){ v.innerHTML = `<div class="empty"><b>データを読み込めません</b>サインインした状態でこのページを開くと、研修先や経費を保存できます。</div>`; return; }
+  if(loading){ v.innerHTML = `<div class="empty"><b>読み込み中…</b>研修先・経費・修了書のデータを取得しています。</div>`; return; }
+  if(state.view==="home") v.innerHTML = homeView();
+  if(state.view==="clients") v.innerHTML = clientsView();
+  if(state.view==="expenses") v.innerHTML = expensesView();
+  if(state.view==="certs") v.innerHTML = certsView();
+  document.querySelectorAll("#view input, #view select, #view textarea, #view button.w").forEach(el=>{ if(state.readonly) el.disabled=true; });
+}
+
+function homeView(){
+  const t=todayStr(), ym=t.slice(0,7);
+  const active = state.clients.filter(c=>!progress(c).complete);
+  const monthSessions = state.clients.reduce((n,c)=>n+(c.sessions||[]).filter(s=>s.date&&s.date.startsWith(ym)).length,0);
+  const unpaid = state.expenses.filter(e=>e.status!=="精算済").reduce((n,e)=>n+(Number(e.amount)||0),0);
+  const certs = state.certs.filter(k=>!k.voided).length;
+  const items=[];
+  state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(!s.done && s.date) items.push({c,s}); }));
+  items.sort((a,b)=>(a.s.date+(a.s.time||"")).localeCompare(b.s.date+(b.s.time||"")));
+  const overdue = items.filter(i=>i.s.date<t);
+  const upcoming = items.filter(i=>i.s.date>=t).slice(0,8);
+  const undated = state.clients.filter(c=>{ const p=progress(c); return !p.complete && p.next && !p.next.date; });
+  return `
+  <div class="stack">
+    <div class="kpis">
+      <div class="kpi"><div class="l">進行中の研修先</div><div class="v">${active.length}<small>社</small></div></div>
+      <div class="kpi"><div class="l">今月の研修</div><div class="v">${monthSessions}<small>回</small></div></div>
+      <div class="kpi"><div class="l">未精算の経費</div><div class="v">${yen(unpaid)}</div></div>
+      <div class="kpi"><div class="l">修了書 発行済</div><div class="v">${certs}<small>件</small></div></div>
+    </div>
+    <div class="two">
+      <section class="panel accent">
+        <div class="row between"><h2>次の予定</h2><span class="note">今日 ${fmtShort(t)}</span></div>
+        ${overdue.length?`<div class="banner" style="margin:10px 0 0">日付を過ぎて「実施済」になっていない回が ${overdue.length} 件あります。研修先の画面で確認してください。</div>`:""}
+        <div class="sched" style="margin-top:6px">
+        ${upcoming.length? upcoming.map(({c,s})=>{ const dd=daysUntil(s.date); return `
+          <div class="it">
+            <div class="d">${fmtShort(s.date)}<small>${dd===0?"今日":dd===1?"明日":dd+"日後"}${s.time?" ・"+esc(s.time):""}</small></div>
+            <div style="min-width:0"><div style="font-weight:600">${esc(c.name)}</div><div class="note">第${s.no}回 / 全${esc(c.totalSessions)}回${s.place?" ・"+esc(s.place):""}</div></div>
+            <button class="btn small" data-open="${esc(c.id)}">開く</button>
+          </div>`}).join("") : `<div class="empty" style="margin-top:10px"><b>予定が入っていません</b>研修先の画面で各回の日付を入力すると、ここに近い順で表示されます。</div>`}
+        </div>
+        ${undated.length?`<p class="note" style="margin:10px 0 0">次回の日付が未定：${undated.map(c=>esc(c.name)).join("、")}</p>`:""}
+      </section>
+      <section class="panel">
+        <div class="row between"><h2>研修先の進み具合</h2><button class="btn small w" data-act="new-client">＋ 研修先を追加</button></div>
+        <div class="client-list" style="margin-top:12px">
+        ${state.clients.length? sortedClients().map(c=>clientCard(c)).join("") : `<div class="empty"><b>研修先がまだありません</b>「研修先を追加」から企業名と合計回数を登録してください。</div>`}
+        </div>
+      </section>
+    </div>
+  </div>`;
+}
+function sortedClients(){
+  return [...state.clients].sort((a,b)=>{ const pa=progress(a), pb=progress(b); if(pa.complete!==pb.complete) return pa.complete?1:-1; return ((pa.next&&pa.next.date)||"9999").localeCompare((pb.next&&pb.next.date)||"9999"); });
+}
+function clientCard(c){
+  const p=progress(c); const k=certFor(c.id);
+  const right = p.complete ? (k?`<span class="stamp" title="修了書 No.${esc(k.number)}">修了</span>`:`<span class="pill seal">修了書 未発行</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
+  return `<button class="client" data-open="${esc(c.id)}" aria-current="${state.selected===c.id}">
+    <div><div class="name">${esc(c.name)}</div></div>
+    <div>${right}</div>
+    <div class="sub">${pips(p.done,p.total)}<span>${esc(c.program||"研修名未入力")}</span>
+      ${p.complete?`<span>完了</span>`:`<span>次回：${p.next?`第${p.next.no}回 ${fmtDate(p.next.date)}`:"—"}</span>`}
+      ${p.overdue.length?`<span class="pill warn">実施確認待ち ${p.overdue.length}</span>`:""}
+    </div></button>`;
+}
+
+function clientsView(){
+  const c = state.clients.find(c=>c.id===state.selected);
+  return `<div class="two">
+    <section class="stack">
+      <div class="row between"><h2>研修先一覧</h2><button class="btn primary small w" data-act="new-client">＋ 研修先を追加</button></div>
+      <div class="client-list">${state.clients.length? sortedClients().map(clientCard).join("") : `<div class="empty"><b>研修先がまだありません</b>右上の「研修先を追加」から登録できます。</div>`}</div>
+    </section>
+    <section>${c? clientDetail(c) : `<div class="empty"><b>研修先を選んでください</b>左の一覧から選ぶと、回ごとの日程や実施状況を編集できます。</div>`}</section>
+  </div>`;
+}
+function clientDetail(c){
+  const p=progress(c); const k=certFor(c.id);
+  const exp = state.expenses.filter(e=>e.clientId===c.id);
+  const expTotal = exp.reduce((n,e)=>n+(Number(e.amount)||0),0);
+  const confirming = state.confirm && state.confirm.type==="client" && state.confirm.id===c.id;
+  return `<div class="panel accent stack" data-client="${esc(c.id)}">
+    <div class="row between">
+      <div class="stack" style="gap:8px"><div class="row"><span class="pill solid">${p.complete?"修了":"進行中"}</span>${c.program?`<span class="pill ink">${esc(c.program)}</span>`:""}</div><h2 style="font-size:22px">${esc(c.name)}</h2><div class="note">${pips(p.done,p.total)} <span class="num">${p.done}/${p.total}回 実施済</span></div></div>
+      ${p.complete?(k?`<div class="row"><span class="stamp">修了</span><span class="note">修了書 No.${esc(k.number)}<br>${fmtDate(k.completedOn)} 修了</span></div>`:`<button class="btn primary w" data-act="issue">修了書を発行</button>`):`<span class="pill ink">次回 ${p.next?`第${p.next.no}回 ${fmtShort(p.next.date)}`:"—"}</span>`}
+    </div>
+    <div class="grid g2">
+      <label class="f">企業名<input id="c-name" data-cf="name" value="${esc(c.name)}"></label>
+      <label class="f">研修名<input id="c-program" data-cf="program" value="${esc(c.program)}" placeholder="例：新入社員ビジネスマナー研修"></label>
+      <label class="f">先方担当者<input id="c-contact" data-cf="contact" value="${esc(c.contact)}" placeholder="例：人事部 山田様"></label>
+      <label class="f">講師<input id="c-trainer" data-cf="trainer" value="${esc(c.trainer)}"></label>
+      <label class="f">合計回数
+        <select id="c-total" data-cf="totalSessions">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}" ${Number(c.totalSessions)===n?"selected":""}>${n}回</option>`).join("")}</select></label>
+      <label class="f">受講者（修了書の宛名・任意）<input id="c-recipients" data-cf="recipients" value="${esc(c.recipients)}" placeholder="例：営業部 受講者12名"></label>
+    </div>
+    <label class="f">メモ<textarea id="c-memo" data-cf="memo">${esc(c.memo)}</textarea></label>
+
+    <div>
+      <h3 style="margin-bottom:8px">回ごとの日程</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>回</th><th>日付</th><th>時間</th><th>場所・形式</th><th>状態</th><th>内容メモ</th></tr></thead>
+        <tbody>${(c.sessions||[]).map((s,i)=>`
+          <tr>
+            <td style="font-weight:600">第${s.no}回</td>
+            <td><input type="date" id="s-date-${i}" data-sf="date" data-i="${i}" value="${esc(s.date)}" style="width:150px"></td>
+            <td><input id="s-time-${i}" data-sf="time" data-i="${i}" value="${esc(s.time)}" placeholder="10:00-17:00" style="width:120px"></td>
+            <td><input id="s-place-${i}" data-sf="place" data-i="${i}" value="${esc(s.place)}" placeholder="先方本社 / オンライン" style="width:170px"></td>
+            <td>${s.done?`<button class="btn small w" data-toggle="${i}" title="クリックで予定に戻す"><span class="pill ok">実施済</span></button>`:`<button class="btn small w" data-toggle="${i}">実施済にする</button>`}${!s.done&&s.date&&s.date<todayStr()?` <span class="pill warn">要確認</span>`:""}</td>
+            <td><input id="s-memo-${i}" data-sf="memo" data-i="${i}" value="${esc(s.memo)}" style="width:200px"></td>
+          </tr>`).join("")}</tbody>
+      </table></div>
+      <p class="note" style="margin:6px 0 0">全${p.total}回が「実施済」になると、修了書が自動で発行されます。</p>
+    </div>
+
+    <div class="row between">
+      <div class="note">この研修先の経費：${exp.length}件 ・ <b class="num">${yen(expTotal)}</b></div>
+      <div class="row"><button class="btn small w" data-act="exp-for-client">＋ この研修先の経費を入力</button></div>
+    </div>
+    <div>${confirming?`<div class="confirm">「${esc(c.name)}」を削除します。経費と修了書の記録は残ります。<button class="btn small danger w" data-act="del-client-yes">削除する</button><button class="btn small" data-act="cancel">やめる</button></div>`:`<button class="btn small danger w" data-act="del-client">研修先を削除</button>`}</div>
+  </div>`;
+}
+
+function filteredExpenses(){
+  const f=state.exFilter;
+  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.month||(e.date||"").startsWith(f.month))&&(!f.status||e.status===f.status))
+    .sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+}
+function expenseForm(){
+  const e = state.editingExpense || {};
+  const c = state.clients.find(c=>c.id===e.clientId);
+  return `<form class="panel stack" id="exForm">
+    <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:""}</div>
+    <div class="grid g4">
+      <label class="f">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||todayStr())}" required></label>
+      <label class="f">研修先<select id="ex-client" name="clientId"><option value="">（研修先なし・共通）</option>${state.clients.map(c=>`<option value="${esc(c.id)}" ${e.clientId===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+      <label class="f">関連する回<select id="ex-session" name="sessionNo"><option value="">—</option>${c?(c.sessions||[]).map(s=>`<option value="${s.no}" ${Number(e.sessionNo)===s.no?"selected":""}>第${s.no}回${s.date?" "+fmtShort(s.date):""}</option>`).join(""):""}</select></label>
+      <label class="f">区分<select id="ex-cat" name="category">${CATS.map(x=>`<option ${e.category===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      <label class="f" style="grid-column:span 2">内容・経路<input id="ex-desc" name="description" value="${esc(e.description)}" placeholder="例：東京→新大阪 新幹線 往復" required></label>
+      <label class="f">支払先<input id="ex-payee" name="payee" value="${esc(e.payee)}" placeholder="例：JR東海"></label>
+      <label class="f">金額（税込・円）<input type="number" id="ex-amount" name="amount" min="0" step="1" inputmode="numeric" value="${esc(e.amount)}" required></label>
+      <label class="f">支払方法<select id="ex-pay" name="payMethod">${PAY.map(x=>`<option ${e.payMethod===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      <label class="f">領収書<select id="ex-receipt" name="receipt"><option value="あり" ${e.receipt!=="なし"?"selected":""}>あり</option><option value="なし" ${e.receipt==="なし"?"selected":""}>なし</option></select></label>
+      <label class="f">精算状況<select id="ex-status" name="status">${EXST.map(x=>`<option ${(e.status||"未精算")===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      <label class="f">先方へ請求<select id="ex-bill" name="billable"><option value="する" ${e.billable==="する"?"selected":""}>する</option><option value="しない" ${e.billable!=="する"?"selected":""}>しない</option></select></label>
+    </div>
+    <label class="f">メモ<input id="ex-memo" name="memo" value="${esc(e.memo)}"></label>
+    <div class="row"><button class="btn primary w" type="submit">${e.id?"変更を保存":"経費を追加"}</button></div>
+  </form>`;
+}
+function expensesView(){
+  const list=filteredExpenses(); const f=state.exFilter;
+  const total=list.reduce((n,e)=>n+(Number(e.amount)||0),0);
+  const byCat=CATS.map(c=>[c,list.filter(e=>e.category===c).reduce((n,e)=>n+(Number(e.amount)||0),0)]).filter(x=>x[1]>0);
+  const months=[...new Set(state.expenses.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse();
+  const unsettled=list.filter(e=>e.status!=="精算済");
+  return `<div class="stack">
+    ${expenseForm()}
+    <section class="stack">
+      <div class="row between"><h2>経費一覧</h2>
+        <div class="row">
+          <button class="btn small" data-act="csv" ${list.length?"":"disabled"}>CSVで保存</button>
+          <button class="btn small" data-act="copy" ${list.length?"":"disabled"}>表をコピー</button>
+          <button class="btn small w" data-act="settle" ${unsettled.length?"":"disabled"}>表示中を精算済にする（${unsettled.length}件）</button>
+        </div>
+      </div>
+      <div class="grid g3">
+        <label class="f">研修先<select id="fx-client" data-fx="client"><option value="">すべて</option>${state.clients.map(c=>`<option value="${esc(c.id)}" ${f.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+        <label class="f">月<select id="fx-month" data-fx="month"><option value="">すべて</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${m.replace("-","年")}月</option>`).join("")}</select></label>
+        <label class="f">精算状況<select id="fx-status" data-fx="status"><option value="">すべて</option>${EXST.map(x=>`<option ${f.status===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      </div>
+      <div class="panel row between">
+        <div class="sumcats">${byCat.map(([c,v])=>`<span>${c} <b>${yen(v)}</b></span>`).join("")||'<span class="muted">該当なし</span>'}</div>
+        <div style="font-weight:600">合計 <span class="num" style="font-size:18px">${yen(total)}</span> <span class="note">${list.length}件</span></div>
+      </div>
+      ${list.length?`<div class="tablewrap"><table>
+        <thead><tr><th>日付</th><th>研修先</th><th>回</th><th>区分</th><th>内容・経路</th><th>支払先</th><th class="r">金額</th><th>支払方法</th><th>領収書</th><th>請求</th><th>状況</th><th></th></tr></thead>
+        <tbody>${list.map(e=>`<tr>
+          <td class="num">${fmtShort(e.date)}</td>
+          <td>${e.clientId?esc(clientName(e.clientId)):'<span class="muted">共通</span>'}</td>
+          <td>${e.sessionNo?"第"+esc(e.sessionNo)+"回":"—"}</td>
+          <td>${esc(e.category)}</td>
+          <td class="wrap">${esc(e.description)}${e.memo?`<div class="note">${esc(e.memo)}</div>`:""}</td>
+          <td>${esc(e.payee)}</td>
+          <td class="r num" style="font-weight:600">${yen(e.amount)}</td>
+          <td>${esc(e.payMethod)}</td>
+          <td>${e.receipt==="なし"?'<span class="pill warn">なし</span>':'あり'}</td>
+          <td>${e.billable==="する"?'<span class="pill ink">請求</span>':'—'}</td>
+          <td><span class="pill ${e.status==="精算済"?"ok":e.status==="申請中"?"ink":"warn"}">${esc(e.status||"未精算")}</span></td>
+          <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`}</td>
+        </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>上のフォームから日付・区分・金額を入力して追加してください。</div>`}
+    </section>
+  </div>`;
+}
+
+function certsView(){
+  const list=[...state.certs].sort((a,b)=>(b.issuedAt||"").localeCompare(a.issuedAt||""));
+  const pending=state.clients.filter(c=>progress(c).complete && !certFor(c.id));
+  return `<div class="stack">
+    <div class="tpl">
+      <h2>修了書テンプレート：未設定</h2>
+      <p class="note" style="margin:6px 0 10px">テンプレートを設定すると、発行済みの記録から修了書を作成できるようになります。差し込みに使う項目は次のとおりです。</p>
+      <div class="row" style="gap:6px">${["企業名","研修名","受講者","講師","合計回数","修了日","証書番号","発行日"].map(x=>`<code>{${x}}</code>`).join("")}</div>
+    </div>
+    ${pending.length?`<div class="banner">全回完了しているのに修了書が未発行の研修先：${pending.map(c=>esc(c.name)).join("、")}</div>`:""}
+    <section class="stack">
+      <h2>発行記録</h2>
+      ${list.length?`<div class="tablewrap"><table>
+        <thead><tr><th>証書番号</th><th>企業名</th><th>研修名</th><th>受講者</th><th class="r">回数</th><th>修了日</th><th>発行日</th><th>状態</th><th></th></tr></thead>
+        <tbody>${list.map(k=>`<tr>
+          <td class="num" style="font-weight:600">No.${esc(k.number)}</td>
+          <td>${esc(k.clientName)}</td><td>${esc(k.program)}</td><td>${esc(k.recipients)||"—"}</td>
+          <td class="r num">全${esc(k.totalSessions)}回</td>
+          <td class="num">${fmtDate(k.completedOn)}</td>
+          <td class="num">${fmtDate((k.issuedAt||"").slice(0,10))}</td>
+          <td>${k.voided?'<span class="pill">取消</span>':'<span class="pill seal">発行済</span>'}</td>
+          <td>${k.voided?"":(state.confirm&&state.confirm.type==="cert"&&state.confirm.id===k.id?`<button class="btn small danger w" data-void-yes="${esc(k.id)}">取り消す</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small danger w" data-void="${esc(k.id)}">取消</button>`)}</td>
+        </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>発行済みの修了書はまだありません</b>研修先の全回を「実施済」にすると、ここに自動で記録されます。</div>`}
+      <p class="note">取り消した修了書は記録として残り、同じ研修先で再度全回完了させると新しい番号で発行されます。</p>
+    </section>
+  </div>`;
+}
+
+/* ---------- actions ---------- */
+function saveClient(c){ const {id, ...body}=c; return write("clients/"+id, ()=>state.db.doc("clients/"+id).set(body)); }
+function newSessions(n, existing=[]){
+  const out=[]; for(let i=0;i<n;i++){ out.push(existing[i] ? {...existing[i], no:i+1} : {no:i+1,date:"",time:"",place:"",memo:"",done:false}); } return out;
+}
+
+document.addEventListener("click", async ev=>{
+  const t=ev.target.closest("button"); if(!t) return;
+  if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; render(); return; }
+  if(t.dataset.open){ state.selected=t.dataset.open; state.view="clients"; state.confirm=null; render(); return; }
+  if(state.readonly && t.classList.contains("w")) return;
+  const act=t.dataset.act;
+  if(act==="cancel"){ state.confirm=null; render(); return; }
+  if(act==="new-client"){
+    const id="c-"+uid();
+    const c={id,name:"新しい研修先",program:"",contact:"",trainer:"",recipients:"",memo:"",totalSessions:4,sessions:newSessions(4),createdAt:new Date().toISOString()};
+    state.clients.push(c); state.selected=id; state.view="clients"; render();
+    await saveClient(c); setTimeout(()=>{ const n=$("#c-name"); if(n){ n.focus(); n.select(); } },50); return;
+  }
+  const c = state.clients.find(c=>c.id===state.selected);
+  if(act==="del-client"&&c){ state.confirm={type:"client",id:c.id}; render(); return; }
+  if(act==="del-client-yes"&&c){ state.confirm=null; await write("clients/"+c.id, ()=>state.db.doc("clients/"+c.id).delete()); state.selected=null; toast("研修先を削除しました"); return; }
+  if(act==="issue"&&c){ await maybeIssue(c); return; }
+  if(act==="exp-for-client"&&c){ state.editingExpense={clientId:c.id, sessionNo: progress(c).next?progress(c).next.no:""}; state.view="expenses"; render(); $("#ex-desc")?.focus(); return; }
+  if(t.dataset.toggle!==undefined && c){
+    const i=Number(t.dataset.toggle); const s=c.sessions[i]; s.done=!s.done;
+    if(s.done && !s.date) s.date=todayStr();
+    render(); await saveClient(c); await maybeIssue(c); return;
+  }
+  if(act==="ex-cancel"){ state.editingExpense=null; render(); return; }
+  if(t.dataset.exedit){ state.editingExpense={...state.expenses.find(e=>e.id===t.dataset.exedit)}; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
+  if(t.dataset.exdel){ state.confirm={type:"exp",id:t.dataset.exdel}; render(); return; }
+  if(t.dataset.exdelYes){ const id=t.dataset.exdelYes; state.confirm=null; await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).delete()); toast("経費を削除しました"); return; }
+  if(t.dataset.void){ state.confirm={type:"cert",id:t.dataset.void}; render(); return; }
+  if(t.dataset.voidYes){ const id=t.dataset.voidYes; state.confirm=null; await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).update({voided:true, voidedAt:new Date().toISOString()})); toast("修了書を取り消しました"); return; }
+  if(act==="settle"){
+    const targets=filteredExpenses().filter(e=>e.status!=="精算済");
+    for(const e of targets){ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update({status:"精算済", settledAt:todayStr()})); }
+    toast(`${targets.length}件を精算済にしました`); return;
+  }
+  if(act==="csv"||act==="copy"){
+    const list=filteredExpenses();
+    const head=["日付","研修先","回","区分","内容・経路","支払先","金額","支払方法","領収書","先方請求","精算状況","メモ"];
+    const rows=list.map(e=>[e.date,e.clientId?clientName(e.clientId):"共通",e.sessionNo?`第${e.sessionNo}回`:"",e.category,e.description,e.payee,e.amount,e.payMethod,e.receipt,e.billable,e.status,e.memo]);
+    if(act==="copy"){
+      const tsv=[head,...rows].map(r=>r.map(v=>String(v??"").replace(/[\t\n]/g," ")).join("\t")).join("\n");
+      try{ await navigator.clipboard.writeText(tsv); toast("コピーしました。Excelやスプレッドシートに貼り付けできます"); }catch{ toast("コピーできませんでした。CSVで保存をお使いください"); }
+      return;
+    }
+    const q=v=>{ const s=String(v??""); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+    const csv="﻿"+[head,...rows].map(r=>r.map(q).join(",")).join("\r\n");
+    if(!state.downloads){ toast("この表示ではファイル保存が使えません。「表をコピー」をお使いください"); return; }
+    try{ await state.downloads.save({filename:`経費一覧_${todayStr()}.csv`, data:csv}); }catch(e){ if(e&&e.code!=="declined"&&e.code!=="dismissed") toast("保存できませんでした"); }
+    return;
+  }
+});
+
+document.addEventListener("change", async ev=>{
+  const el=ev.target;
+  if(el.dataset.fx!==undefined){ state.exFilter[el.dataset.fx]=el.value; render(); return; }
+  if(el.id==="ex-client"){ const form=$("#exForm"); state.editingExpense={...(state.editingExpense||{}), ...Object.fromEntries(new FormData(form)), clientId:el.value, sessionNo:""}; render(); return; }
+  if(state.readonly) return;
+  const c=state.clients.find(c=>c.id===state.selected); if(!c) return;
+  if(el.dataset.cf){
+    const k=el.dataset.cf;
+    if(k==="totalSessions"){
+      const n=Number(el.value); const doneBeyond=(c.sessions||[]).slice(n).some(s=>s.done);
+      if(doneBeyond){ toast("実施済の回があるため、その回数より少なくできません"); render(); return; }
+      c.totalSessions=n; c.sessions=newSessions(n,c.sessions); render(); await saveClient(c); await maybeIssue(c); return;
+    }
+    c[k]=el.value; render(); await saveClient(c); return;
+  }
+  if(el.dataset.sf){ c.sessions[Number(el.dataset.i)][el.dataset.sf]=el.value; render(); await saveClient(c); return; }
+});
+
+document.addEventListener("submit", async ev=>{
+  if(ev.target.id!=="exForm") return; ev.preventDefault(); if(state.readonly) return;
+  const d=Object.fromEntries(new FormData(ev.target));
+  d.amount=Math.round(Number(d.amount)||0); d.sessionNo=d.sessionNo?Number(d.sessionNo):"";
+  const id=(state.editingExpense&&state.editingExpense.id)||("e-"+uid());
+  const prev=state.expenses.find(e=>e.id===id);
+  const body={...d, createdAt: prev?prev.createdAt:new Date().toISOString()};
+  await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).set(body));
+  const keep={date:d.date, clientId:d.clientId, sessionNo:d.sessionNo};
+  state.editingExpense = prev ? null : keep;
+  toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
+});
+
+/* ---------- boot ---------- */
+render();
+(async()=>{
+  const cl = window.claude;
+  const db = cl && cl.use ? await cl.use("db") : null;
+  state.dbChecked=true;
+  if(!db){ render(); return; }
+  state.db=db;
+  try{ state.downloads = await cl.use("downloads"); }catch{}
+  try{ const u=await cl.use("user"); if(u){ const w=await u.can("data.write"); if(w===false){ state.readonly=true; setStatus("閲覧のみの権限で開いています。編集はできません。","info"); } } }catch{}
+  const timer=setTimeout(()=>{ if(!(state.ready.c&&state.ready.e&&state.ready.k)) setStatus("データにまだ接続できません。通信状況を確認してください。"); },10000);
+  const done=()=>{ if(state.ready.c&&state.ready.e&&state.ready.k){ clearTimeout(timer); if(!state.readonly) setStatus(null); } };
+  const sub=(col,key,target)=>db.collection(col).onSnapshot(snap=>{
+    state[target]=snap.docs.map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))}));
+    if(!snap.metadata.fromCache) state.ready[key]=true; else if(snap.size) state.ready[key]=true;
+    done();
+    // don't clobber an input the user is typing in
+    const a=document.activeElement; if(a && a.closest && a.closest("#view") && /INPUT|TEXTAREA/.test(a.tagName) && snap.metadata.hasPendingWrites) return;
+    render();
+  }, err=>{ state.ready[key]=true; setStatus("データの読み込みが止まりました。ページを開き直してください。"); render(); });
+  sub("clients","c","clients"); sub("expenses","e","expenses"); sub("certificates","k","certs");
+})();
+})();
+</script>
