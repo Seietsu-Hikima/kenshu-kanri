@@ -47,7 +47,7 @@
 
 ## 元に戻すとき
 
-- ホームの配置変更（カレンダーと次の予定の横並び・月ごとの推移グラフ）の前の状態は、タグ `before-home-layout`（Artifact version 9）に残している。
+- ホームの配置変更（カレンダーと次の予定の横並び）の前の状態は、タグ `before-home-layout`（Artifact version 9）に残している。
 - 戻すときは `git show before-home-layout:kenshu-kanri.html > kenshu-kanri.html` で取り出し、同じ Artifact URL に公開し直す。データはそのまま残る。
 
 ## 今後の予定
