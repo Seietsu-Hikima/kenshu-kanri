@@ -131,6 +131,11 @@ td.r,th.r{text-align:right}
 a.btn{text-decoration:none}
 .addr-name{font-weight:700;font-size:16px;margin-top:2px}
 .addr-text{margin:6px 0 10px;overflow-wrap:anywhere}
+.minimap{position:relative;height:280px;max-width:520px;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);background:#e8eef3;user-select:none}
+.mm-tiles{position:absolute;display:grid}
+.mm-tiles img,.mm-tiles i{display:block;width:256px;height:256px;max-width:none}
+.mm-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.mm-attr{font-size:11px;color:var(--muted);text-align:right;margin:3px 0 10px}
 .grp-h{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:700;color:var(--ink);margin:6px 0 -2px;letter-spacing:.04em}
 .grp-h span{font-weight:400;color:var(--muted)}
 .client-list > .grp-h:first-child{margin-top:0}
@@ -681,8 +686,22 @@ function addressPanel(sel){
     <h2>所在地</h2>
     <div class="addr-name">${esc(sel.name)}</div>
     <div class="addr-text">${esc(a)}</div>
+    ${miniMap(sel, a)}
     ${mapButtons(a)}
   </aside>`;
+}
+// 保存済みの地図画像（OpenStreetMap のタイル）を並べ、住所の位置にピンを立てる
+function miniMap(c, a){
+  const m=c.map;
+  if(!m || !Array.isArray(m.tiles) || !m.tiles.length) return "";
+  if(String(m.address||"").trim()!==a) return `<p class="note" style="margin:0 0 10px">住所が変わったため、地図は表示していません。Claudeに「地図を更新して」と伝えると作り直せます。</p>`;
+  const cols=Number(m.cols)||3, rows=Number(m.rows)||3;
+  const imgs=m.tiles.map(id=>/^[0-9a-f]{32}$/.test(id)?`<img src="/_blob/${id}" alt="" width="256" height="256" draggable="false">`:`<i></i>`).join("");
+  return `<div class="minimap" role="img" aria-label="${esc(c.name)}の周辺の地図">
+      <div class="mm-tiles" style="grid-template-columns:repeat(${cols},256px);width:${cols*256}px;height:${rows*256}px;left:calc(50% - ${Number(m.offX)||0}px);top:calc(50% - ${Number(m.offY)||0}px)">${imgs}</div>
+      <svg class="mm-pin" viewBox="0 0 24 34" width="26" height="36" aria-hidden="true"><path d="M12 33C12 33 2 20.5 2 12a10 10 0 0 1 20 0c0 8.5-10 21-10 21z" fill="#d0453a" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>
+    </div>
+    <div class="mm-attr">地図：© OpenStreetMap contributors</div>`;
 }
 function clientDetail(c){
   const p=progress(c); const pend=pendingPeople(c); const issuedN=certsOf(c.id).length;
