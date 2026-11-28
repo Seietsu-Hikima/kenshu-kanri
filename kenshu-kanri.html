@@ -47,7 +47,19 @@ h3{font-size:15px}
 .nav-item svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .nav-item:hover{background:var(--surface-2)}
 .nav-item[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
-.side .foot{margin-top:auto;border-top:1px solid var(--line);padding:12px 14px;font-size:12px;color:var(--muted)}
+.side .foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.foot-note{padding:0 4px}
+.gear{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--fg);font:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left}
+.gear svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.gear:hover{background:var(--surface-2)}
+.gear[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
+.set-kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:14px 0 18px;font-size:13px}
+.set-kv dt{color:var(--muted)}
+.set-kv dd{margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.set-kv .pill{white-space:normal}
+@media (max-width:560px){.set-kv{grid-template-columns:minmax(0,1fr);gap:2px}.set-kv dd{margin-bottom:8px}}
+.settings-page{max-width:980px}
+.settings-page h2 .sub{font-size:12px;font-weight:400;color:var(--muted);margin-left:8px}
 .topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding-block:16px 4px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px));color:var(--muted);font-size:13px}
 .crumb span+span::before{content:">";margin:0 10px;color:var(--muted)}
 .crumb span:last-child{color:var(--fg)}
@@ -58,7 +70,12 @@ h3{font-size:15px}
 @media (max-width:760px){
   .app{display:block}
   .side{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;z-index:20;border-right:0;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
-  .brand,.side .sec,.side .foot{display:none}
+  .brand,.side .sec,.foot-note{display:none}
+  .side{flex-direction:row;align-items:stretch}
+  .side nav{flex:1}
+  .side .foot{margin:0;border:0;padding:4px 6px 4px 0}
+  .gear{flex-direction:column;justify-content:center;gap:4px;width:auto;padding:6px 8px;font-size:11px}
+  .gear svg{width:22px;height:22px}
   .side nav{flex-direction:row;padding:4px 6px;gap:2px}
   .nav-item{flex:1;padding:6px 2px;font-size:11px}
   .nav-item svg{width:22px;height:22px}
@@ -252,7 +269,12 @@ a.btn{text-decoration:none}
       <button class="nav-item" data-view="expenses" aria-selected="false">
         <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>経費精算</button>
     </nav>
-    <div class="foot">全回完了で修了書を自動発行</div>
+    <div class="foot">
+      <button class="gear" data-view="settings" aria-selected="false" title="設定">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <span>設定</span></button>
+      <div class="foot-note">全回完了で修了書を自動発行</div>
+    </div>
   </aside>
   <div>
     <div class="topbar">
@@ -348,10 +370,10 @@ async function maybeIssue(c){
 
 /* ---------- views ---------- */
 function render(){
-  document.querySelectorAll(".nav-item[data-view]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.view===state.view)));
-  const TT={home:"ホーム",clients:"研修先",expenses:"経費精算",certs:"修了書"};
+  document.querySelectorAll(".side [data-view]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.view===state.view)));
+  const TT={home:"ホーム",clients:"研修先",expenses:"経費精算",certs:"修了書",settings:"設定"};
   const sc=state.view==="clients"&&state.clients.find(c=>c.id===state.selected);
-  $("#pageTitle").textContent = state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="clients"?"研修先を管理する":"ホーム";
+  $("#pageTitle").textContent = state.view==="settings"?"設定":state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="clients"?"研修先を管理する":"ホーム";
   const cr=$("#crumb"); cr.textContent=TT[state.view]; cr.parentElement.querySelectorAll(".x").forEach(n=>n.remove());
   if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
   $("#todayLabel").textContent = fmtDate(todayStr());
@@ -369,6 +391,7 @@ function renderInner(v){
   if(state.view==="clients") v.innerHTML = clientsView();
   if(state.view==="expenses") v.innerHTML = expensesView();
   if(state.view==="certs") v.innerHTML = certsView();
+  if(state.view==="settings") v.innerHTML = settingsView();
   document.querySelectorAll("#view input, #view select, #view textarea, #view button.w").forEach(el=>{ if(state.readonly) el.disabled=true; });
 }
 
@@ -707,6 +730,48 @@ function miniMap(c, a){
       <svg class="mm-pin" viewBox="0 0 24 34" width="26" height="36" aria-hidden="true"><path d="M12 33C12 33 2 20.5 2 12a10 10 0 0 1 20 0c0 8.5-10 21-10 21z" fill="#d0453a" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>
     </div>
     <div class="mm-attr">地図：© OpenStreetMap contributors</div>`;
+}
+/* ---------- 設定 ---------- */
+function fmtStamp(iso){
+  const d=new Date(iso); if(isNaN(d)) return "";
+  const p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function mapStatus(c){
+  const a=String(c.address||"").trim(), m=c.map;
+  if(!a) return {label:"住所なし", cls:""};
+  if(m && String(m.address||"").trim()===a){
+    if(m.failed) return {label:"場所不明", cls:"seal"};
+    if(Array.isArray(m.tiles)&&m.tiles.length) return {label:"表示中", cls:"ok"};
+  }
+  return {label:"準備中", cls:"warn"};
+}
+function settingsView(){
+  const ms=state.mapsync;
+  const last=ms&&ms.lastRun?fmtStamp(ms.lastRun):"";
+  const stale=ms&&ms.lastRun ? (Date.now()-new Date(ms.lastRun).getTime())>2*3600*1000 : false;
+  const rows=sortedClients().map(c=>{ const s=mapStatus(c); const m=c.map;
+    const made = s.label==="表示中"&&m&&m.madeAt ? esc(m.madeAt) : "";
+    return `<tr><td>${esc(c.name)}</td><td>${esc(String(c.address||"").trim())||'<span class="note">—</span>'}</td><td><span class="pill ${s.cls}">${s.label}</span></td><td class="num">${made}</td></tr>`; }).join("");
+  const waiting=state.clients.filter(c=>mapStatus(c).label==="準備中").length;
+  return `<div class="stack settings-page">
+  <section class="panel">
+    <h2>研修管理帳の地図を自動更新</h2>
+    <p class="note" style="margin:6px 0 0">研修先の住所を登録・変更すると、このパソコンの Claude アプリのスケジュールタスクが確認して、研修先画面の「所在地」に出す地図（OpenStreetMap）を作り直します。住所を消したときは地図も片付けます。</p>
+    <dl class="set-kv">
+      <dt>確認の間隔</dt><dd>1時間ごと（毎時10分ごろ）</dd>
+      <dt>動く条件</dt><dd>Claude アプリが開いているとき（閉じていた場合は次に開いたときに実行）</dd>
+      <dt>最後の確認</dt><dd>${last?`<span class="num">${esc(last)}</span>`:'<span class="note">まだ記録がありません</span>'}${stale?'<span class="pill warn">2時間以上確認されていません。Claude アプリが閉じているかもしれません</span>':""}</dd>
+      ${ms&&ms.summary?`<dt>結果</dt><dd>${esc(ms.summary)}</dd>`:""}
+      <dt>作成待ち</dt><dd>${waiting?`<span class="pill warn">${waiting}件</span>`:'<span class="note">なし</span>'}</dd>
+    </dl>
+    <div class="tablewrap"><table>
+      <thead><tr><th>研修先</th><th>住所</th><th>地図</th><th>作成日</th></tr></thead>
+      <tbody>${rows||'<tr><td colspan="4" class="note">研修先がまだありません</td></tr>'}</tbody>
+    </table></div>
+    <p class="note" style="margin:14px 0 0">すぐに更新したいときや、間隔を変えたい・止めたいときは、Claude に伝えてください（例：「地図を更新して」）。住所は研修先画面の各企業の詳細で入力します。</p>
+  </section>
+</div>`;
 }
 function clientDetail(c){
   const p=progress(c); const pend=pendingPeople(c); const issuedN=certsOf(c.id).length;
@@ -1182,6 +1247,7 @@ render();
     render();
   }, err=>{ state.ready[key]=true; setStatus("データの読み込みが止まりました。ページを開き直してください。"); render(); });
   sub("clients","c","clients"); sub("expenses","e","expenses"); sub("certificates","k","certs");
+  db.doc("settings/mapsync").onSnapshot(s=>{ state.mapsync = s.exists ? JSON.parse(JSON.stringify(s.data())) : null; if(state.view==="settings") render(); }, ()=>{});
   db.collection("calsync").onSnapshot(snap=>{ const m={}; snap.docs.forEach(d=>{ m[d.id]=JSON.parse(JSON.stringify(d.data())); }); state.calsync=m; if(state.view==="home") calRender(); }, ()=>{});
   try{ const mcp=await cl.use("mcp"); if(mcp && !state.readonly) calStart(mcp); }catch(e){ console.warn(e); }
 })();
