@@ -684,7 +684,10 @@ function newSessions(n, existing=[]){
 document.addEventListener("click", async ev=>{
   const t=ev.target.closest("button"); if(!t) return;
   if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; render(); return; }
-  if(t.dataset.open){ state.selected=t.dataset.open; state.view="clients"; state.confirm=null; render(); return; }
+  if(t.dataset.open){
+    const same = state.view==="clients" && state.selected===t.dataset.open;
+    state.selected = same ? null : t.dataset.open; state.view="clients"; state.confirm=null; render(); return;
+  }
   if(state.readonly && t.classList.contains("w")) return;
   const act=t.dataset.act;
   if(act==="cancel"){ state.confirm=null; render(); return; }
