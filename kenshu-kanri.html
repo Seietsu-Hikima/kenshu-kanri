@@ -469,7 +469,7 @@ function calSyncView(){
   const lastTxt = last ? `${last.getMonth()+1}/${last.getDate()} ${String(last.getHours()).padStart(2,"0")}:${String(last.getMinutes()).padStart(2,"0")}` : "";
   const err = cal.error ? `<div class="banner" style="margin:0">${esc(calErrorText(cal.error))}${cal.error==="approval_required"?` <button class="btn small" data-act="cal-approve" ${cal.busy?"disabled":""}>許可して読み込む</button>`:""}</div>` : "";
   if(!pend.length){
-    return err || (lastTxt?`<p class="cs-sync" style="margin:-6px 0 0">Googleカレンダー連携中（最終確認 ${lastTxt}）。「講師」「研修」「OJT」の予定が増えたり変わったりすると、ここで確認します。</p>`:"");
+    return err;   // 確認待ちがないときは何も表示しない
   }
   const opts=(sel)=>sortedClients().map(c=>`<option value="${esc(c.id)}"${c.id===sel?" selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new"${sel==="__new"?" selected":""}>＋ 新しい研修先として追加</option>`;
   return `${err}<section class="panel cs-panel" aria-live="polite">
