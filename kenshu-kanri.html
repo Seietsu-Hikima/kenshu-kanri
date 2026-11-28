@@ -145,6 +145,18 @@ td.r,th.r{text-align:right}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* 月カレンダー */
+.cs-panel{border-left:4px solid var(--sky)}
+.cs-panel h2{color:var(--ink)}
+.cs-item{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;background:var(--bg, transparent)}
+.cs-when{font-weight:700;color:var(--ink)}
+.cs-title{font-weight:600;margin-top:2px;overflow-wrap:anywhere}
+.cs-loc{font-size:12.5px;opacity:.75;margin-top:2px;overflow-wrap:anywhere}
+.cs-fields{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:10px;align-items:flex-end}
+.cs-fields label{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.cs-fields select,.cs-fields input{min-width:0}
+.cs-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-weight:600}
+.cs-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--sky);color:#fff;margin-left:6px;vertical-align:1px}
+.cs-sync{font-size:12px;opacity:.8}
 .cal-wrap{overflow-x:auto;margin-top:12px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);min-width:560px}
 .cal-h{font-size:12px;font-weight:700;text-align:center;padding:6px 0;background:var(--ink-soft);color:var(--ink-strong);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -350,6 +362,7 @@ function homeView(){
       <div class="kpi"><div class="l">未精算の経費</div><div class="v">${yen(unpaid)}</div></div>
       <div class="kpi"><div class="l">修了書 発行済</div><div class="v">${certs}<small>件</small></div></div>
     </div>
+    ${calSyncView()}
     ${calendarView()}
     <div class="two">
       <section class="panel accent">
@@ -373,6 +386,159 @@ function homeView(){
       </section>
     </div>
   </div>`;
+}
+/* ---------- Googleカレンダー連携 ---------- */
+const GCAL="Google Calendar";
+const GCAL_QUERIES=["講師","研修","OJT"];
+const cal={ mcp:null, byQuery:{}, error:null, storedAt:0, busy:false, on:false };
+const calEdit={};          // 予定ごとの「研修先・回」の選択
+state.calsync={};          // calsync/{eventId}: はい/いいえ の記録
+const z2h=s=>String(s||"").replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0));
+const normName=s=>z2h(s).replace(/株式会社|有限会社|合同会社|（株）|\(株\)|様/g,"").replace(/[\s　・.．,，、]/g,"").toLowerCase();
+function isTraining(summary){
+  const s=z2h(summary);
+  if(/講師/.test(s)) return true;
+  return /(研修|OJT)/i.test(s) && /第\s*\d+\s*回|\d+\s*回目/.test(s);
+}
+function parseNo(summary){ const s=z2h(summary); const m=s.match(/第\s*(\d+)\s*回/)||s.match(/(\d+)\s*回目/); const n=m?Number(m[1]):null; return n&&n>=1&&n<=12?n:null; }
+function evWhen(e){
+  const st=e.start||{}, en=e.end||{};
+  if(st.dateTime){ const t1=st.dateTime.slice(11,16), t2=en.dateTime?en.dateTime.slice(11,16):""; return {date:st.dateTime.slice(0,10), time:t2&&t2!==t1?`${t1}-${t2}`:t1}; }
+  return {date:(st.date||"").slice(0,10), time:""};
+}
+function guessName(summary){
+  return z2h(summary).replace(/【[^】]*】/g," ").replace(/第\s*\d+\s*回|\d+\s*回目/g," ")
+    .replace(/研修|講師|小屋|予定|様|MG|対面|アフター|OJT/gi," ").replace(/[\s　・/]+/g," ").trim() || "新しい研修先";
+}
+function matchClient(summary){
+  const t=normName(summary); let best=null, bl=0;
+  state.clients.forEach(c=>{ const n=normName(c.name); if(n && t.includes(n) && n.length>bl){ best=c; bl=n.length; } });
+  return best;
+}
+function calEvents(){
+  const m=new Map();
+  Object.values(cal.byQuery).forEach(list=>(list||[]).forEach(e=>{ if(e&&e.id&&e.status!=="cancelled"&&isTraining(e.summary)) m.set(e.id,e); }));
+  return [...m.values()].sort((a,b)=>(evWhen(a).date+evWhen(a).time).localeCompare(evWhen(b).date+evWhen(b).time));
+}
+// 研修先と回の初期値（または利用者が選び直した値）
+function calChoice(e){
+  const w=evWhen(e), ed=calEdit[e.id]||{};
+  const auto=matchClient(e.summary);
+  const clientId = ed.clientId || (auto?auto.id:"__new");
+  const c = state.clients.find(x=>x.id===clientId);
+  let no = ed.no || parseNo(e.summary);
+  if(!no && c){ const ss=c.sessions||[]; const same=ss.find(s=>s.date===w.date); const free=ss.find(s=>!s.done&&!s.date); no = same?same.no : free?free.no : Math.min(12, ss.length+1); }
+  if(!no) no=1;
+  return { clientId, c, no:Number(no), name: ed.name!=null?ed.name:guessName(e.summary), ...w };
+}
+function calPending(){
+  return calEvents().filter(e=>{
+    const rec=state.calsync[e.id];
+    if(rec && rec.updated===e.updated) return false;          // 判断済み（その後カレンダー側で変更なし）
+    const ch=calChoice(e);
+    if(ch.c){ const s=(ch.c.sessions||[])[ch.no-1]; if(s && s.date===ch.date && (!ch.time || String(s.time||"").slice(0,5)===ch.time.slice(0,5))) return false; }   // すでに反映済み
+    return true;
+  });
+}
+function calErrorText(code){
+  return ({
+    needs_reauth:"Googleカレンダーの接続が切れています。claude.ai の 設定 → コネクタ から Google Calendar を接続し直してください。",
+    server_not_connected:"Googleカレンダーが接続されていません。claude.ai の 設定 → コネクタ で Google Calendar を追加すると、研修の予定を自動で取り込めます。",
+    selection_required:"Google Calendar のコネクタが複数あります。表示された案内で使うものを選んでください。",
+    not_in_manifest:"このページでの Googleカレンダーの利用が許可されていません。ページの「権限」から許可できます。",
+    blocked_by_policy:"組織の設定で、このページから Googleカレンダーを読むことが止められています。",
+    approval_required:"Googleカレンダーを読むには許可が必要です。",
+    tool_error:"Googleカレンダーから予定を取得できませんでした。",
+    server_unavailable:"Googleカレンダーに一時的につながりません。しばらくすると自動でもう一度確認します。",
+  })[code] || "Googleカレンダーの予定を確認できませんでした。";
+}
+function calSyncView(){
+  if(!cal.on) return "";
+  const pend=calPending();
+  const last = cal.storedAt ? new Date(cal.storedAt) : null;
+  const lastTxt = last ? `${last.getMonth()+1}/${last.getDate()} ${String(last.getHours()).padStart(2,"0")}:${String(last.getMinutes()).padStart(2,"0")}` : "";
+  const err = cal.error ? `<div class="banner" style="margin:0">${esc(calErrorText(cal.error))}${cal.error==="approval_required"?` <button class="btn small" data-act="cal-approve" ${cal.busy?"disabled":""}>許可して読み込む</button>`:""}</div>` : "";
+  if(!pend.length){
+    return err || (lastTxt?`<p class="cs-sync" style="margin:-6px 0 0">Googleカレンダー連携中（最終確認 ${lastTxt}）。「講師」「研修」「OJT」の予定が増えたり変わったりすると、ここで確認します。</p>`:"");
+  }
+  const opts=(sel)=>sortedClients().map(c=>`<option value="${esc(c.id)}"${c.id===sel?" selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new"${sel==="__new"?" selected":""}>＋ 新しい研修先として追加</option>`;
+  return `${err}<section class="panel cs-panel" aria-live="polite">
+    <div class="row between"><h2>研修の予定が更新されました。</h2><span class="cs-sync">${lastTxt?"Googleカレンダー "+lastTxt+" 確認":""}</span></div>
+    ${pend.map(e=>{ const ch=calChoice(e); const id=esc(e.id); const cur=ch.c&&(ch.c.sessions||[])[ch.no-1];
+      const isNew=!(state.calsync[e.id] || (cur && cur.date && cur.date!==ch.date));
+      return `<div class="cs-item">
+      <div class="cs-when">${fmtShort(ch.date)}${ch.time?" "+esc(ch.time):""}<span class="cs-tag">${isNew?"新しい予定":"日時の変更"}</span></div>
+      <div class="cs-title">${esc(e.summary||"（件名なし）")}</div>
+      ${e.location?`<div class="cs-loc">場所：${esc(e.location)}</div>`:""}
+      ${cur&&cur.date&&cur.date!==ch.date?`<div class="cs-loc">いまの記録：第${ch.no}回 ${fmtShort(cur.date)}${cur.time?" "+esc(cur.time):""}</div>`:""}
+      <div class="cs-fields">
+        <label>研修先<select id="cs-c-${id}" data-cs-client="${id}">${opts(ch.clientId)}</select></label>
+        ${ch.clientId==="__new"?`<label>企業名<input id="cs-n-${id}" data-cs-name="${id}" value="${esc(ch.name)}" style="width:14em"></label>`:""}
+        <label>回<select id="cs-no-${id}" data-cs-no="${id}">${Array.from({length:12},(_,i)=>`<option value="${i+1}"${i+1===ch.no?" selected":""}>第${i+1}回</option>`).join("")}</select></label>
+      </div>
+      <div class="cs-ask">カレンダーに追加しますか
+        <button class="btn primary small w" data-cs-yes="${id}">はい</button>
+        <button class="btn small w" data-cs-no-btn="${id}">いいえ</button>
+      </div>
+    </div>`; }).join("")}
+    ${pend.length>1?`<div class="cs-ask" style="margin-top:12px"><span class="note" style="font-weight:400">${pend.length}件まとめて：</span><button class="btn small w" data-act="cs-all-yes">すべて はい</button><button class="btn small w" data-act="cs-all-no">すべて いいえ</button></div>`:""}
+  </section>`;
+}
+async function calDecide(eventId, yes){
+  const e=calEvents().find(x=>x.id===eventId); if(!e||!state.db) return;
+  const ch=calChoice(e);
+  let c=ch.c, created=false;
+  if(yes){
+    const no=Math.max(1,Math.min(12,ch.no));
+    if(!c){
+      const name=String(ch.name||"").trim()||"新しい研修先";
+      const total = no<=4?4:no<=6?6:no;
+      const s=z2h(e.summary);
+      c={id:"c-"+uid(), name, program:/OJT/i.test(s)?"OJT":/アフター/.test(s)?"アフター研修":"", contact:"", trainer:"", venue:e.location||"", format:/対面/.test(s)?"対面":"", certPrefix:"", participants:[], memo:"Googleカレンダーから追加", totalSessions:total, sessions:newSessions(total), createdAt:new Date().toISOString()};
+      state.clients.push(c); created=true;
+    }
+    if(no>(Number(c.totalSessions)||0)){ c.totalSessions=no; c.sessions=newSessions(no,c.sessions); }
+    const sess=c.sessions[no-1];
+    sess.date=ch.date; if(ch.time) sess.time=ch.time; if(e.location) sess.place=e.location;
+    await saveClient(c);
+  }
+  const rec={status:yes?"accepted":"dismissed", updated:e.updated||"", summary:e.summary||"", date:ch.date, clientId:yes?c.id:"", no:yes?ch.no:"", decidedAt:new Date().toISOString()};
+  state.calsync[e.id]=rec; delete calEdit[e.id];
+  await write("calsync/"+e.id, ()=>state.db.doc("calsync/"+e.id).set(rec));
+  return {c, created, no:ch.no, date:ch.date};
+}
+function calInput(){
+  const t=new Date(); const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}T00:00:00`;
+  const s=new Date(t); s.setDate(s.getDate()-30); s.setHours(0,0,0,0);
+  const e=new Date(t); e.setDate(e.getDate()+150); e.setHours(0,0,0,0);
+  return q=>({ startTime:iso(s), endTime:iso(e), fullText:q, orderBy:"startTime", pageSize:250 });
+}
+function calOnPayload(q, result){
+  let p=result&&result.payload; if(typeof p==="string"){ try{ p=JSON.parse(p); }catch{ p=null; } }
+  cal.byQuery[q]=(p&&Array.isArray(p.events))?p.events:[];
+  cal.storedAt=(result.cache&&result.cache.storedAt)||Date.now();
+  cal.error=null;
+}
+const CAL_DENY=["needs_reauth","server_not_connected","blocked_by_policy","approval_required","not_in_manifest","selection_required","not_granted","capability_disabled"];
+function calStart(mcp){
+  cal.mcp=mcp; cal.on=true;
+  const mk=calInput();
+  GCAL_QUERIES.forEach(q=>{
+    mcp.watchTool(GCAL,"list_events",mk(q),ev=>{
+      if(ev.type==="data") calOnPayload(q, ev.result);
+      else { const code=ev.error&&ev.error.code; cal.error=code||"upstream_error"; if(CAL_DENY.includes(code)) cal.byQuery={}; }
+      if(state.view==="home") calRender();
+    },{refetchInterval:300000});
+  });
+}
+// 入力中のプルダウンや企業名を消さないように描画
+function calRender(){ const a=document.activeElement; if(a&&a.id&&/^cs-/.test(a.id)&&a.tagName==="INPUT") return; render(); }
+async function calApprove(){
+  if(!cal.mcp||cal.busy) return; cal.busy=true; render();
+  const mk=calInput();
+  try{ for(const q of GCAL_QUERIES){ const r=await cal.mcp.callTool(GCAL,"list_events",mk(q)); calOnPayload(q,r); } }
+  catch(e){ cal.error=(e&&e.code)||"upstream_error"; }
+  finally{ cal.busy=false; render(); }
 }
 function shortName(n){ return String(n||"").replace(/^(株式会社|有限会社|合同会社)/,"").replace(/(株式会社|有限会社|合同会社)$/,"").trim(); }
 function calendarView(){
@@ -746,8 +912,22 @@ document.addEventListener("click", async ev=>{
     if(!same){ const card=document.querySelector(`#view .client[data-open="${CSS.escape(state.selected)}"]`); card&&card.scrollIntoView({block:"start",behavior:"smooth"}); }
     return;
   }
+  if(t.dataset.act==="cal-approve"){ await calApprove(); return; }
   if(state.readonly && t.classList.contains("w")) return;
   const act=t.dataset.act;
+  if(t.dataset.csYes||t.dataset.csNoBtn){
+    const yes=!!t.dataset.csYes, id=t.dataset.csYes||t.dataset.csNoBtn;
+    t.disabled=true;
+    try{ const r=await calDecide(id, yes); render();
+      if(r) toast(yes ? `${r.c.name} 第${r.no}回を ${fmtShort(r.date)} で登録しました${r.created?"（研修先を新しく追加）":""}` : "この予定は追加しませんでした");
+    }catch{ render(); }
+    return;
+  }
+  if(act==="cs-all-yes"||act==="cs-all-no"){
+    const yes=act==="cs-all-yes"; const ids=calPending().map(e=>e.id); let n=0;
+    for(const id of ids){ try{ if(await calDecide(id, yes)) n++; }catch{ break; } }
+    render(); toast(yes?`${n}件をカレンダーに追加しました`:`${n}件を追加しませんでした`); return;
+  }
   if(act==="cancel"){ state.confirm=null; render(); return; }
   if(act==="cal-prev"||act==="cal-next"||act==="cal-today"){
     const t0=todayStr().slice(0,7);
@@ -826,6 +1006,9 @@ document.addEventListener("change", async ev=>{
   if(el.dataset.fx!==undefined){ state.exFilter[el.dataset.fx]=el.value; render(); return; }
   if(el.id==="ex-client"){ const form=$("#exForm"); state.editingExpense={...(state.editingExpense||{}), ...Object.fromEntries(new FormData(form)), clientId:el.value, sessionNo:""}; render(); return; }
   if(el.dataset.certf){ state.certFilter=el.value; render(); return; }
+  if(el.dataset.csClient){ const k=el.dataset.csClient; calEdit[k]={...(calEdit[k]||{}), clientId:el.value, no:null}; render(); return; }
+  if(el.dataset.csNo){ const k=el.dataset.csNo; calEdit[k]={...(calEdit[k]||{}), clientId:calChoice(calEvents().find(e=>e.id===k)||{id:k}).clientId, no:Number(el.value)}; render(); return; }
+  if(el.dataset.csName!==undefined && el.dataset.csName){ const k=el.dataset.csName; calEdit[k]={...(calEdit[k]||{}), clientId:"__new", name:el.value}; return; }
   if(state.readonly) return;
   if(el.dataset.set){ await saveSettings({[el.dataset.set]: el.value.trim()}); return; }
   if(el.id==="seal-file"){
@@ -885,6 +1068,8 @@ render();
     render();
   }, err=>{ state.ready[key]=true; setStatus("データの読み込みが止まりました。ページを開き直してください。"); render(); });
   sub("clients","c","clients"); sub("expenses","e","expenses"); sub("certificates","k","certs");
+  db.collection("calsync").onSnapshot(snap=>{ const m={}; snap.docs.forEach(d=>{ m[d.id]=JSON.parse(JSON.stringify(d.data())); }); state.calsync=m; if(state.view==="home") calRender(); }, ()=>{});
+  try{ const mcp=await cl.use("mcp"); if(mcp && !state.readonly) calStart(mcp); }catch(e){ console.warn(e); }
 })();
 })();
 </script>
