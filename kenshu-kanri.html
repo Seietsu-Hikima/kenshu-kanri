@@ -144,6 +144,27 @@ td.r,th.r{text-align:right}
 .tpl code{font-size:12px;background:var(--surface);padding:2px 7px;border-radius:4px;border:1px solid var(--line);color:var(--ink-strong)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
+/* 月カレンダー */
+.cal-wrap{overflow-x:auto;margin-top:12px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);min-width:560px}
+.cal-h{font-size:12px;font-weight:700;text-align:center;padding:6px 0;background:var(--ink-soft);color:var(--ink-strong);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.cal-h.sun{color:var(--seal)} .cal-h.sat{color:var(--ink)}
+.cal-cell{min-height:84px;padding:4px 5px 6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px;min-width:0;background:var(--surface)}
+.cal-cell.out{background:var(--surface-2)}
+.cal-d{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted);width:22px;height:22px;display:grid;place-items:center;border-radius:50%}
+.cal-cell.sun .cal-d{color:var(--seal)} .cal-cell.sat .cal-d{color:var(--ink)}
+.cal-cell.today{background:var(--sky-soft)}
+.cal-cell.today .cal-d{background:var(--ink);color:#fff}
+.cal-ev{display:block;width:100%;text-align:left;border:0;border-radius:4px;padding:2px 5px;font:inherit;font-size:11px;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cal-ev .cal-tm{font-weight:400;opacity:.8;margin-right:3px;font-variant-numeric:tabular-nums}
+.cal-ev.plan{background:var(--ink);color:#fff}
+.cal-ev.done{background:var(--ok-soft);color:var(--ok)}
+.cal-ev.late{background:var(--warn-soft);color:var(--warn)}
+.cal-ev:hover{filter:brightness(1.08)}
+.cal-more{font-size:11px;color:var(--muted)}
+.cal-key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.cal-key.plan{background:var(--ink)} .cal-key.done{background:var(--ok-soft);border:1px solid var(--ok)} .cal-key.late{background:var(--warn-soft);border:1px solid var(--warn)}
+
 /* 受講証明書（A4横 1123×794px）。紙なのでテーマに関係なく白地で固定 */
 .certwrap{width:100%;max-width:1123px;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);background:#fff}
 .certwrap .cert-sheet{transform-origin:0 0}
@@ -329,6 +350,7 @@ function homeView(){
       <div class="kpi"><div class="l">未精算の経費</div><div class="v">${yen(unpaid)}</div></div>
       <div class="kpi"><div class="l">修了書 発行済</div><div class="v">${certs}<small>件</small></div></div>
     </div>
+    ${calendarView()}
     <div class="two">
       <section class="panel accent">
         <div class="row between"><h2>次の予定</h2><span class="note">今日 ${fmtShort(t)}</span></div>
@@ -351,6 +373,40 @@ function homeView(){
       </section>
     </div>
   </div>`;
+}
+function shortName(n){ return String(n||"").replace(/^(株式会社|有限会社|合同会社)/,"").replace(/(株式会社|有限会社|合同会社)$/,"").trim(); }
+function calendarView(){
+  const t=todayStr();
+  const ym=state.calMonth||t.slice(0,7);
+  const [y,m]=ym.split("-").map(Number);
+  const first=new Date(y,m-1,1), days=new Date(y,m,0).getDate(), lead=first.getDay();
+  const byDate={};
+  state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(s.date&&s.date.startsWith(ym)) (byDate[s.date]=byDate[s.date]||[]).push({c,s}); }));
+  Object.values(byDate).forEach(a=>a.sort((p,q)=>(p.s.time||"").localeCompare(q.s.time||"")));
+  const count=Object.values(byDate).reduce((n,a)=>n+a.length,0);
+  let cells="";
+  for(let i=0;i<lead;i++) cells+=`<div class="cal-cell out"></div>`;
+  for(let d=1;d<=days;d++){
+    const ds=`${ym}-${String(d).padStart(2,"0")}`; const wd=(lead+d-1)%7;
+    const evs=byDate[ds]||[];
+    cells+=`<div class="cal-cell${ds===t?" today":""}${wd===0?" sun":wd===6?" sat":""}">
+      <span class="cal-d">${d}</span>
+      ${evs.slice(0,3).map(({c,s})=>{ const st=s.done?"done":(ds<t?"late":"plan"); return `<button class="cal-ev ${st}" data-open="${esc(c.id)}" title="${esc(c.name)} 第${s.no}回${s.time?" "+esc(s.time):""}${s.done?"（実施済）":""}"><span class="cal-tm">${esc((s.time||"").slice(0,5))}</span>${esc(shortName(c.name))} ${s.no}</button>`; }).join("")}
+      ${evs.length>3?`<span class="cal-more">ほか${evs.length-3}件</span>`:""}
+    </div>`;
+  }
+  const tail=(7-(lead+days)%7)%7; for(let i=0;i<tail;i++) cells+=`<div class="cal-cell out"></div>`;
+  return `<section class="panel accent">
+    <div class="row between">
+      <h2>${y}年${m}月の研修 <span class="note" style="font-weight:400">${count}回</span></h2>
+      <div class="row"><button class="btn small" data-act="cal-prev" aria-label="前の月">‹ 前月</button><button class="btn small" data-act="cal-today">今月</button><button class="btn small" data-act="cal-next" aria-label="次の月">次月 ›</button></div>
+    </div>
+    <div class="cal-wrap"><div class="cal-grid">
+      ${WD.map((w,i)=>`<div class="cal-h${i===0?" sun":i===6?" sat":""}">${w}</div>`).join("")}
+      ${cells}
+    </div></div>
+    <div class="row note" style="margin-top:10px;gap:14px"><span><i class="cal-key plan"></i>予定</span><span><i class="cal-key done"></i>実施済</span><span><i class="cal-key late"></i>日付を過ぎて未確認</span><span>数字は第◯回。押すとその研修先を開きます。</span></div>
+  </section>`;
 }
 function sortedClients(){
   return [...state.clients].sort((a,b)=>{ const pa=progress(a), pb=progress(b); if(pa.complete!==pb.complete) return pa.complete?1:-1; return ((pa.next&&pa.next.date)||"9999").localeCompare((pb.next&&pb.next.date)||"9999"); });
@@ -693,6 +749,12 @@ document.addEventListener("click", async ev=>{
   if(state.readonly && t.classList.contains("w")) return;
   const act=t.dataset.act;
   if(act==="cancel"){ state.confirm=null; render(); return; }
+  if(act==="cal-prev"||act==="cal-next"||act==="cal-today"){
+    const t0=todayStr().slice(0,7);
+    if(act==="cal-today") state.calMonth=t0;
+    else { const [y,m]=(state.calMonth||t0).split("-").map(Number); const d=new Date(y, m-1+(act==="cal-next"?1:-1), 1); state.calMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; }
+    render(); return;
+  }
   if(t.dataset.certview){ state.certPreview=t.dataset.certview; state.view="certs"; render(); $("#cert-preview")?.scrollIntoView({behavior:"smooth",block:"start"}); return; }
   if(act==="cert-close"){ state.certPreview=null; render(); return; }
   if(t.dataset.certpdf){ const k=state.certs.find(x=>x.id===t.dataset.certpdf); if(k) await exportPdf([k], certFileName(k)); return; }
