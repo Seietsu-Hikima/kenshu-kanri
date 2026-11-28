@@ -1,7 +1,7 @@
 <title>研修管理帳</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@400;600;700&display=swap">
 <style>
 /* Layout: 左に縦ナビ（アイコン＋ラベル）、右に上部バー＋白いカード。カードは左端の青ラインで区切る。 */
 :root{
@@ -143,6 +143,32 @@ td.r,th.r{text-align:right}
 .tpl{border:2px dashed var(--sky);border-radius:var(--r);padding:22px 24px;background:var(--sky-soft)}
 .tpl code{font-size:12px;background:var(--surface);padding:2px 7px;border-radius:4px;border:1px solid var(--line);color:var(--ink-strong)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* 受講証明書（A4横 1123×794px）。紙なのでテーマに関係なく白地で固定 */
+.certwrap{width:100%;max-width:1123px;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);background:#fff}
+.certwrap .cert-sheet{transform-origin:0 0}
+.cert-sheet{width:1123px;height:794px;background:#fff;color:#222b38;font-family:"Noto Serif JP","Yu Mincho","Hiragino Mincho ProN",serif;position:relative;box-sizing:border-box;line-height:1.5;color-scheme:light}
+.cert-sheet .c-outer{position:absolute;left:46px;right:46px;top:40px;bottom:46px;border:3px solid #1f3a5f}
+.cert-sheet .c-inner{position:absolute;inset:9px;border:1.5px solid #b8975a;display:flex;flex-direction:column;align-items:center}
+.cert-sheet .c-no{position:absolute;top:22px;right:30px;font-size:11.5px;color:#666;letter-spacing:.04em}
+.cert-sheet .c-title{margin-top:58px;font-size:42px;font-weight:700;color:#1f3a5f;letter-spacing:.55em;padding-left:.55em}
+.cert-sheet .c-company{margin-top:34px;font-size:16px;letter-spacing:.04em}
+.cert-sheet .c-name{margin-top:6px;min-width:300px;padding:0 24px 8px;border-bottom:1px solid #333;text-align:center;font-size:30px;font-weight:700;letter-spacing:.06em}
+.cert-sheet .c-name small{font-size:16px;font-weight:400;margin-left:4px;letter-spacing:0}
+.cert-sheet .c-body{margin:28px 0 0;font-size:16.5px;line-height:2.05;text-align:center;letter-spacing:.03em}
+.cert-sheet .c-tbl{margin-top:16px;width:620px;border-collapse:collapse;font-family:inherit}
+.cert-sheet .c-tbl th,.cert-sheet .c-tbl td{background:none;border:0;border-bottom:1px solid #e4dfd3;padding:8px 14px;font-size:13.5px;text-align:left;white-space:normal;vertical-align:top;letter-spacing:.02em}
+.cert-sheet .c-tbl th{width:96px;color:#1f3a5f;font-weight:700}
+.cert-sheet .c-date{position:absolute;left:70px;bottom:40px;font-size:14px}
+.cert-sheet .c-issuer{position:absolute;right:150px;bottom:30px;font-size:14px;line-height:1.75}
+.cert-sheet .c-issuer .co{font-size:15px}
+.cert-sheet .c-issuer .sc{font-size:11px;color:#444}
+.cert-sheet .c-seal{position:absolute;right:66px;bottom:36px;width:66px;height:66px;border:1px solid #bbb;display:grid;place-items:center;background:#fff}
+.cert-sheet .c-seal img{width:60px;height:60px;object-fit:contain}
+.cert-sheet .c-seal span{font-size:12px;color:#bbb}
+.cert-sheet .c-code{position:absolute;left:10px;bottom:16px;font-family:ui-monospace,Consolas,monospace;font-size:9.5px;color:#777}
+.seal-prev{width:56px;height:56px;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center;background:#fff;flex:none}
+.seal-prev img{width:50px;height:50px;object-fit:contain}
 </style>
 
 <div class="app">
@@ -178,6 +204,8 @@ td.r,th.r{text-align:right}
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script>
 (() => {
@@ -194,7 +222,7 @@ const CATS = ["交通費","宿泊費","会場費","教材・印刷費","飲食�
 const PAY = ["立替（現金）","立替（個人カード）","法人カード","請求書払い"];
 const EXST = ["未精算","申請中","精算済"];
 
-const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null };
+const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false };
 
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2400); }
 function setStatus(msg, kind){ const s=$("#status"); if(!msg){s.hidden=true;return;} s.className="banner"+(kind?" "+kind:""); s.textContent=msg; s.hidden=false; }
@@ -237,13 +265,15 @@ async function maybeIssue(c){
   issuing=true;
   try{
     const year = new Date().getFullYear();
-    let seq = state.certs.map(k=>String(k.number||"")).filter(n=>n.startsWith(year+"-")).map(n=>Number(n.split("-")[1])||0).reduce((a,b)=>Math.max(a,b),0);
+    const prefix = String(c.certPrefix||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+    const head = prefix ? `${prefix}-${year}-` : `${year}-`;
+    let seq = state.certs.map(k=>String(k.number||"")).filter(n=>n.startsWith(head)).map(n=>Number(n.slice(head.length))||0).reduce((a,b)=>Math.max(a,b),0);
     const lastDate = (c.sessions||[]).map(s=>s.date).filter(Boolean).sort().pop() || todayStr();
     const nums=[];
     for(const person of pend){
       seq++;
       const id = "cert-"+uid();
-      const doc = { clientId:c.id, clientName:c.name, program:c.program||"", trainer:c.trainer||"", totalSessions:p.total, completedOn:lastDate, issuedAt:new Date().toISOString(), number:`${year}-${String(seq).padStart(3,"0")}`,
+      const doc = { clientId:c.id, clientName:c.name, program:c.program||"", trainer:c.trainer||"", totalSessions:p.total, completedOn:lastDate, issuedAt:new Date().toISOString(), number:`${head}${String(seq).padStart(3,"0")}`,
         participantId: person?person.id:"", recipientName: person?person.name.trim():"", recipientDept: person?(person.dept||"").trim():"", voided:false };
       state.certs.push({id,...doc});
       await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).set(doc));
@@ -265,7 +295,7 @@ function render(){
   const v=$("#view");
   const ae=document.activeElement, fid=ae&&ae.id&&v.contains(ae)?ae.id:null;
   let sel=null; try{ if(fid&&ae.selectionStart!=null) sel=[ae.selectionStart,ae.selectionEnd]; }catch{}
-  renderInner(v);
+  renderInner(v); fitCerts();
   if(fid){ const n=document.getElementById(fid); if(n){ n.focus({preventScroll:true}); try{ if(sel) n.setSelectionRange(sel[0],sel[1]); }catch{} } }
 }
 function renderInner(v){
@@ -365,7 +395,10 @@ function clientDetail(c){
       <label class="f">講師<input id="c-trainer" data-cf="trainer" value="${esc(c.trainer)}"></label>
       <label class="f">合計回数
         <select id="c-total" data-cf="totalSessions">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}" ${Number(c.totalSessions)===n?"selected":""}>${n}回</option>`).join("")}</select></label>
-      <label class="f">会場・形式<input id="c-venue" data-cf="venue" value="${esc(c.venue)}" placeholder="例：先方本社 / オンライン"></label>
+      <label class="f">会場<input id="c-venue" data-cf="venue" value="${esc(c.venue)}" placeholder="例：先方本社"></label>
+      <label class="f">実施形式（証明書に記載）
+        <select id="c-format" data-cf="format">${["","対面形式","オンライン形式","対面・オンライン併用"].map(x=>`<option value="${x}" ${(c.format||"")===x?"selected":""}>${x||"（記載しない）"}</option>`).join("")}</select></label>
+      <label class="f">証明書番号の頭文字（半角英数字）<input id="c-prefix" data-cf="certPrefix" value="${esc(c.certPrefix)}" placeholder="例：ABC → ABC-2026-001" style="text-transform:uppercase"></label>
     </div>
     <label class="f">メモ<textarea id="c-memo" data-cf="memo">${esc(c.memo)}</textarea></label>
 
@@ -377,7 +410,7 @@ function clientDetail(c){
           <td class="num">${i+1}</td>
           <td><input id="pt-name-${i}" data-pf="name" data-pi="${i}" value="${esc(q.name)}" style="width:170px"></td>
           <td><input id="pt-dept-${i}" data-pf="dept" data-pi="${i}" value="${esc(q.dept)}" placeholder="任意" style="width:170px"></td>
-          <td>${k?`<span class="pill seal">No.${esc(k.number)}</span>`:(p.complete?'<span class="pill warn">未発行</span>':'<span class="muted">修了後に発行</span>')}</td>
+          <td>${k?`<button class="btn small" data-certview="${esc(k.id)}">No.${esc(k.number)} を表示</button>`:(p.complete?'<span class="pill warn">未発行</span>':'<span class="muted">修了後に発行</span>')}</td>
           <td><button class="btn small danger w" data-ptdel="${i}">削除</button></td>
         </tr>`; }).join("")}</tbody></table></div>`:`<div class="empty" style="padding:16px"><b>受講者が未登録です</b>未登録のまま全回完了すると、企業宛の修了書が1枚発行されます。</div>`}
       <label class="f">受講者を追加（1行に1名。「氏名,部署」のように書くと部署も入ります）
@@ -483,18 +516,144 @@ function expensesView(){
   </div>`;
 }
 
-function certsView(){
-  const list=[...state.certs].sort((a,b)=>(b.issuedAt||"").localeCompare(a.issuedAt||""));
-  const pending=state.clients.filter(c=>progress(c).complete && pendingPeople(c).length);
-  return `<div class="stack">
-    <div class="tpl">
-      <h2>修了書テンプレート：未設定</h2>
-      <p class="note" style="margin:6px 0 10px">テンプレートを設定すると、発行済みの記録から修了書を作成できるようになります。差し込みに使う項目は次のとおりです。</p>
-      <div class="row" style="gap:6px">${["受講者名","部署","企業名","研修名","講師","合計回数","修了日","証書番号","発行日"].map(x=>`<code>{${x}}</code>`).join("")}</div>
+/* ---------- 受講証明書 ---------- */
+const CERT_W=1123, CERT_H=794;
+function jpDateList(dates){
+  let prevY=null;
+  return dates.map(d=>{ const [y,m,dd]=d.split("-").map(Number); const s=(y!==prevY?`${y}年`:"")+`${m}月${dd}日`; prevY=y; return s; }).join("・");
+}
+function parseRange(t){
+  const m=String(t||"").replace(/[：]/g,":").match(/(\d{1,2}):(\d{2})\s*[-〜~～ー－]\s*(\d{1,2}):(\d{2})/);
+  if(!m) return null; const a=+m[1]*60+ +m[2], b=+m[3]*60+ +m[4]; if(b<=a) return null;
+  return {s:`${m[1].padStart(2,"0")}:${m[2]}`, e:`${m[3].padStart(2,"0")}:${m[4]}`, min:b-a};
+}
+function certData(k){
+  const c=state.clients.find(x=>x.id===k.clientId)||{};
+  const done=(c.sessions||[]).filter(s=>s.done);
+  const dated=done.filter(s=>s.date).map(s=>s.date).sort();
+  const total=k.totalSessions||c.totalSessions||done.length;
+  const ranges=done.map(s=>parseRange(s.time));
+  let timeText="";
+  if(done.length && ranges.every(Boolean)){
+    const sum=ranges.reduce((n,r)=>n+r.min,0); const h=Math.round(sum/6)/10;
+    const same=ranges.every(r=>r.s===ranges[0].s&&r.e===ranges[0].e);
+    timeText = same ? `各回 ${ranges[0].s}〜${ranges[0].e}（計${h}時間）` : `計${h}時間`;
+  }
+  const s=state.settings||{};
+  return {
+    id:k.id, no:k.number, title:s.title||"受講証明書",
+    company:c.name||k.clientName||"", dept:k.recipientDept||"", name:k.recipientName||"",
+    program:c.program||k.program||"",
+    dates: dated.length?`${jpDateList(dated)}（全${total}回）`:"",
+    time:[timeText, c.format||""].filter(Boolean).join("／"),
+    issued:fmtDateJP((k.issuedAt||"").slice(0,10)),
+    issuerCo:s.company||"", issuerSchool:s.school||"", issuerRep:[s.repTitle,s.repName].filter(Boolean).join("　"),
+    seal:s.sealAssetId?"/_blob/"+s.sealAssetId:"",
+    missing:{ dates: done.length-dated.length, time: !timeText, program: !(c.program||k.program), issuer: !s.company, name: !k.recipientName }
+  };
+}
+function fmtDateJP(s){ if(!s) return ""; const [y,m,d]=s.split("-").map(Number); return `${y}年${m}月${d}日`; }
+function certSheet(d){
+  const title=String(d.title).split("").map(esc).join(" ");
+  return `<div class="cert-sheet">
+    <div class="c-outer"><div class="c-inner">
+      <div class="c-no">証明書番号：${esc(d.no)}</div>
+      <div class="c-title">${title}</div>
+      <div class="c-company">${esc(d.company)}${d.dept?"　"+esc(d.dept):""}</div>
+      <div class="c-name">${d.name?esc(d.name):"&nbsp;"}<small>殿</small></div>
+      <p class="c-body">あなたは当社が実施する下記の研修プログラムを<br>全日程受講されたことをここに証明します</p>
+      <table class="c-tbl"><tbody>
+        <tr><th>研修名</th><td>${esc(d.program)||"&nbsp;"}</td></tr>
+        <tr><th>受講日</th><td>${esc(d.dates)||"&nbsp;"}</td></tr>
+        <tr><th>受講時間</th><td>${esc(d.time)||"&nbsp;"}</td></tr>
+      </tbody></table>
+      <div class="c-date">${esc(d.issued)}</div>
+      <div class="c-issuer"><div class="co">${esc(d.issuerCo)}</div>${d.issuerSchool?`<div class="sc">${esc(d.issuerSchool)}</div>`:""}<div>${esc(d.issuerRep)}</div></div>
+      <div class="c-seal">${d.seal?`<img src="${esc(d.seal)}" alt="社印">`:"<span>印</span>"}</div>
+    </div></div>
+    <div class="c-code">${esc(d.id)}</div>
+  </div>`;
+}
+function fitCerts(){
+  document.querySelectorAll(".certwrap").forEach(w=>{ const sh=w.querySelector(".cert-sheet"); if(!sh) return; const s=Math.min(1,w.clientWidth/CERT_W); sh.style.transform=`scale(${s})`; w.style.height=(CERT_H*s)+"px"; });
+}
+window.addEventListener("resize", ()=>fitCerts());
+document.addEventListener("toggle", e=>{ if(e.target.matches && e.target.matches("details.settings")) state.settingsOpen=e.target.open; }, true);
+function missingNotes(d){
+  const n=[];
+  if(d.missing.name) n.push("受講者名がありません（企業宛で発行された修了書です）");
+  if(d.missing.dates) n.push(`日付が入っていない実施済の回が${d.missing.dates}回あります。研修先の画面で日付を入れると受講日に反映されます`);
+  if(d.missing.time) n.push("各回の時間が「13:00-16:00」の形で入っていないため、受講時間を計算できません");
+  if(d.missing.program) n.push("研修名が未入力です");
+  if(d.missing.issuer) n.push("発行元の会社名が未設定です（下の「発行元の設定」）");
+  return n;
+}
+async function exportPdf(certs, filename){
+  if(state.exporting) return;
+  if(!window.html2canvas || !(window.jspdf&&window.jspdf.jsPDF)){ toast("PDFを作る部品を読み込めませんでした。ページを開き直してください"); return; }
+  if(!state.downloads){ toast("この表示ではファイルを保存できません"); return; }
+  state.exporting=true; render(); toast(`PDFを作成しています（${certs.length}枚）…`);
+  const host=document.createElement("div"); host.style.cssText=`position:fixed;left:-${CERT_W+200}px;top:0;width:${CERT_W}px;height:${CERT_H}px;`;
+  document.body.appendChild(host);
+  try{
+    const pdf=new window.jspdf.jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+    for(let i=0;i<certs.length;i++){
+      host.innerHTML=certSheet(certData(certs[i]));
+      try{ await document.fonts.ready; }catch{}
+      const img=host.querySelector("img"); if(img&&!img.complete) await new Promise(r=>{ img.onload=img.onerror=r; });
+      const canvas=await window.html2canvas(host.firstElementChild,{scale:2,backgroundColor:"#ffffff",useCORS:true,logging:false});
+      if(i) pdf.addPage();
+      pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",0,0,297,210);
+    }
+    await state.downloads.save({filename, data:pdf.output("blob")});
+  }catch(e){ if(!(e&&(e.code==="declined"||e.code==="dismissed"))){ console.error(e); toast("PDFを保存できませんでした"); } }
+  finally{ host.remove(); state.exporting=false; render(); }
+}
+const certFileName=(k)=>`受講証明書_${k.number}_${(k.recipientName||k.clientName||"").replace(/[\\/:*?"<>|\s]/g,"")}.pdf`;
+
+function settingsPanel(){
+  const s=state.settings||{};
+  const f=(id,key,label,ph)=>`<label class="f">${label}<input id="${id}" data-set="${key}" value="${esc(s[key])}" placeholder="${ph}"></label>`;
+  const open = state.settingsOpen!=null ? state.settingsOpen : !s.company;
+  return `<details class="panel settings" ${open?"open":""}>
+    <summary>発行元の設定（証明書の右下に入ります）</summary>
+    <div class="grid g2" style="margin-top:14px">
+      ${f("set-company","company","会社名","例：〇〇株式会社")}
+      ${f("set-school","school","事業名・スクール名（任意）","例：〇〇スクール")}
+      ${f("set-reptitle","repTitle","代表者の肩書","例：代表取締役")}
+      ${f("set-repname","repName","代表者名","例：山田 太郎")}
+      ${f("set-title","title","証明書のタイトル","受講証明書")}
+      <div class="f" style="font-size:12px;color:var(--muted);font-weight:500;display:flex;flex-direction:column;gap:4px">社印の画像
+        <div class="row"><span class="seal-prev">${s.sealAssetId?`<img src="/_blob/${esc(s.sealAssetId)}" alt="社印">`:'<span class="muted">なし</span>'}</span>
+        ${state.assets?`<label class="btn small w" for="seal-file" style="cursor:pointer">画像を選ぶ</label><input type="file" id="seal-file" accept="image/png,image/jpeg,image/webp" hidden>${s.sealAssetId?`<button class="btn small danger w" data-act="seal-remove">外す</button>`:""}`:'<span class="note">画像の登録は編集権限がある人だけできます</span>'}</div>
+        <span class="note">背景が透明なPNGがきれいに重なります。</span></div>
     </div>
+  </details>`;
+}
+
+function certsView(){
+  const all=[...state.certs].sort((a,b)=>(b.issuedAt||"").localeCompare(a.issuedAt||""));
+  const list=all.filter(k=>!state.certFilter||k.clientId===state.certFilter);
+  const live=list.filter(k=>!k.voided);
+  const pending=state.clients.filter(c=>progress(c).complete && pendingPeople(c).length);
+  const pv=state.certPreview && state.certs.find(k=>k.id===state.certPreview);
+  const pd=pv?certData(pv):null;
+  return `<div class="stack">
+    ${pv?`<section class="panel accent stack" id="cert-preview">
+      <div class="row between"><h2>${esc(pd.name||pd.company)}${pd.name?" 殿":""}　<span class="note">No.${esc(pv.number)}</span></h2>
+        <div class="row"><button class="btn small primary" data-certpdf="${esc(pv.id)}" ${state.exporting?"disabled":""}>PDFで保存</button><button class="btn small" data-act="cert-close">閉じる</button></div></div>
+      ${missingNotes(pd).length?`<div class="banner" style="margin:0">${missingNotes(pd).map(esc).join("<br>")}</div>`:""}
+      <div class="certwrap">${certSheet(pd)}</div>
+      <p class="note">受講日・受講時間・研修名は研修先の画面の内容から作られます。氏名と証明書番号・発行日は発行した時点のものです。</p>
+    </section>`:""}
+    ${settingsPanel()}
     ${pending.length?`<div class="banner">全回完了しているのに修了書が未発行の研修先：${pending.map(c=>esc(c.name)).join("、")}</div>`:""}
     <section class="stack">
-      <h2>発行記録</h2>
+      <div class="row between"><h2>発行記録</h2>
+        <div class="row">
+          <select id="cert-filter" data-certf="1" style="width:auto"><option value="">すべての研修先</option>${state.clients.map(c=>`<option value="${esc(c.id)}" ${state.certFilter===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
+          <button class="btn small" data-act="certs-pdf" ${live.length&&!state.exporting?"":"disabled"}>表示中をまとめてPDF（${live.length}枚）</button>
+        </div></div>
       ${list.length?`<div class="tablewrap"><table>
         <thead><tr><th>証書番号</th><th>受講者名</th><th>企業名</th><th>研修名</th><th class="r">回数</th><th>修了日</th><th>発行日</th><th>状態</th><th></th></tr></thead>
         <tbody>${list.map(k=>`<tr>
@@ -504,7 +663,7 @@ function certsView(){
           <td class="num">${fmtDate(k.completedOn)}</td>
           <td class="num">${fmtDate((k.issuedAt||"").slice(0,10))}</td>
           <td>${k.voided?'<span class="pill">取消</span>':'<span class="pill seal">発行済</span>'}</td>
-          <td>${k.voided?"":(state.confirm&&state.confirm.type==="cert"&&state.confirm.id===k.id?`<button class="btn small danger w" data-void-yes="${esc(k.id)}">取り消す</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small danger w" data-void="${esc(k.id)}">取消</button>`)}</td>
+          <td>${k.voided?"":(state.confirm&&state.confirm.type==="cert"&&state.confirm.id===k.id?`<button class="btn small danger w" data-void-yes="${esc(k.id)}">取り消す</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small" data-certview="${esc(k.id)}">表示</button> <button class="btn small" data-certpdf="${esc(k.id)}" ${state.exporting?"disabled":""}>PDF</button> <button class="btn small danger w" data-void="${esc(k.id)}">取消</button>`)}</td>
         </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>発行済みの修了書はまだありません</b>研修先の全回を「実施済」にすると、ここに自動で記録されます。</div>`}
       <p class="note">修了書は受講者1名につき1枚、証書番号を付けて発行します。取り消した修了書は記録として残り、研修先の画面の「修了書を発行」から新しい番号で発行し直せます。</p>
     </section>
@@ -512,6 +671,11 @@ function certsView(){
 }
 
 /* ---------- actions ---------- */
+function saveSettings(patch){
+  state.settings={...(state.settings||{}), ...patch}; render();
+  const body={...state.settings};
+  return write("settings/issuer", ()=>state.db.doc("settings/issuer").set(body));
+}
 function saveClient(c){ const {id, ...body}=c; return write("clients/"+id, ()=>state.db.doc("clients/"+id).set(body)); }
 function newSessions(n, existing=[]){
   const out=[]; for(let i=0;i<n;i++){ out.push(existing[i] ? {...existing[i], no:i+1} : {no:i+1,date:"",time:"",place:"",memo:"",done:false}); } return out;
@@ -524,6 +688,16 @@ document.addEventListener("click", async ev=>{
   if(state.readonly && t.classList.contains("w")) return;
   const act=t.dataset.act;
   if(act==="cancel"){ state.confirm=null; render(); return; }
+  if(t.dataset.certview){ state.certPreview=t.dataset.certview; state.view="certs"; render(); $("#cert-preview")?.scrollIntoView({behavior:"smooth",block:"start"}); return; }
+  if(act==="cert-close"){ state.certPreview=null; render(); return; }
+  if(t.dataset.certpdf){ const k=state.certs.find(x=>x.id===t.dataset.certpdf); if(k) await exportPdf([k], certFileName(k)); return; }
+  if(act==="certs-pdf"){
+    const live=state.certs.filter(k=>!k.voided&&(!state.certFilter||k.clientId===state.certFilter)).sort((a,b)=>String(a.number).localeCompare(String(b.number)));
+    if(!live.length) return;
+    const cn=state.certFilter?clientName(state.certFilter):"全研修先";
+    await exportPdf(live, `受講証明書_${cn.replace(/[\\/:*?"<>|\s]/g,"")}_${live.length}枚.pdf`); return;
+  }
+  if(act==="seal-remove" && !state.readonly){ await saveSettings({sealAssetId:""}); toast("社印の画像を外しました"); return; }
   if(act==="new-client"){
     const id="c-"+uid();
     const c={id,name:"新しい研修先",program:"",contact:"",trainer:"",venue:"",participants:[],memo:"",totalSessions:4,sessions:newSessions(4),createdAt:new Date().toISOString()};
@@ -584,7 +758,16 @@ document.addEventListener("change", async ev=>{
   const el=ev.target;
   if(el.dataset.fx!==undefined){ state.exFilter[el.dataset.fx]=el.value; render(); return; }
   if(el.id==="ex-client"){ const form=$("#exForm"); state.editingExpense={...(state.editingExpense||{}), ...Object.fromEntries(new FormData(form)), clientId:el.value, sessionNo:""}; render(); return; }
+  if(el.dataset.certf){ state.certFilter=el.value; render(); return; }
   if(state.readonly) return;
+  if(el.dataset.set){ await saveSettings({[el.dataset.set]: el.value.trim()}); return; }
+  if(el.id==="seal-file"){
+    const f=el.files&&el.files[0]; if(!f||!state.assets) return;
+    if(f.size>2*1024*1024){ toast("画像は2MB以下にしてください"); return; }
+    try{ const r=await state.assets.upload(f); await saveSettings({sealAssetId:r.id}); toast("社印の画像を登録しました"); }
+    catch(e){ console.error(e); toast("画像を登録できませんでした"); }
+    return;
+  }
   const c=state.clients.find(c=>c.id===state.selected); if(!c) return;
   if(el.dataset.cf){
     const k=el.dataset.cf;
@@ -621,6 +804,8 @@ render();
   if(!db){ render(); return; }
   state.db=db;
   try{ state.downloads = await cl.use("downloads"); }catch{}
+  try{ state.assets = await cl.use("assets"); }catch{}
+  db.doc("settings/issuer").onSnapshot(s=>{ state.settings = s.exists ? JSON.parse(JSON.stringify(s.data())) : {}; const a=document.activeElement; if(a&&a.dataset&&a.dataset.set) return; render(); }, ()=>{});
   try{ const u=await cl.use("user"); if(u){ const w=await u.can("data.write"); if(w===false){ state.readonly=true; setStatus("閲覧のみの権限で開いています。編集はできません。","info"); } } }catch{}
   const timer=setTimeout(()=>{ if(!(state.ready.c&&state.ready.e&&state.ready.k)) setStatus("データにまだ接続できません。通信状況を確認してください。"); },10000);
   const done=()=>{ if(state.ready.c&&state.ready.e&&state.ready.k){ clearTimeout(timer); if(!state.readonly) setStatus(null); } };
