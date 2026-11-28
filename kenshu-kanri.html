@@ -124,6 +124,17 @@ td.r,th.r{text-align:right}
 .client[aria-current="true"]{border-left-color:var(--ink);background:var(--sky-soft)}
 .client .name{font-weight:700;font-size:15px}
 .client .sub{font-size:12px;color:var(--muted);grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.grp-h{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:700;color:var(--ink);margin:6px 0 -2px;letter-spacing:.04em}
+.grp-h span{font-weight:400;color:var(--muted)}
+.client-list > .grp-h:first-child{margin-top:0}
+.grp-done{margin-top:10px;padding:12px;border:1px dashed var(--line);border-radius:var(--r);background:var(--surface-2);display:flex;flex-direction:column;gap:10px}
+.grp-done .grp-h{color:var(--muted);margin:0}
+.client.ended{background:var(--surface-2);box-shadow:none;border-color:var(--line);border-left-color:var(--line)}
+.client.ended .name{color:var(--muted)}
+.client.ended .pips i{border-color:var(--muted)}
+.client.ended .pips i.on{background:var(--muted);border-color:var(--muted)}
+.client.ended:hover{border-left-color:var(--muted)}
+.client.ended[aria-current="true"]{background:var(--surface);border-left-color:var(--muted)}
 .stamp{display:inline-grid;place-items:center;width:44px;height:44px;border:2px solid var(--seal);color:var(--seal);border-radius:50%;font-weight:700;font-size:13px;transform:rotate(-8deg);line-height:1}
 .sched{display:flex;flex-direction:column}
 .sched .it{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
@@ -387,7 +398,7 @@ function homeView(){
     <section class="panel">
         <div class="row between"><h2>研修先の進み具合</h2><button class="btn small w" data-act="new-client">＋ 研修先を追加</button></div>
         <div class="client-list" style="margin-top:12px">
-        ${state.clients.length? sortedClients().map(c=>clientCard(c) + (state.selected===c.id ? clientDetail(c) : "")).join("") : `<div class="empty"><b>研修先がまだありません</b>「研修先を追加」から企業名と合計回数を登録してください。</div>`}
+        ${state.clients.length? clientListHTML(state.selected) : `<div class="empty"><b>研修先がまだありません</b>「研修先を追加」から企業名と合計回数を登録してください。</div>`}
         </div>
     </section>
   </div>`;
@@ -471,7 +482,7 @@ function calSyncView(){
   if(!pend.length){
     return err;   // 確認待ちがないときは何も表示しない
   }
-  const opts=(sel)=>sortedClients().map(c=>`<option value="${esc(c.id)}"${c.id===sel?" selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new"${sel==="__new"?" selected":""}>＋ 新しい研修先として追加</option>`;
+  const opts=(sel)=>clientOptions(sel)+`<option value="__new"${sel==="__new"?" selected":""}>＋ 新しい研修先として追加</option>`;
   return `${err}<section class="panel cs-panel" aria-live="polite">
     <div class="row between"><h2>研修の予定が更新されました。</h2><span class="cs-sync">${lastTxt?"Googleカレンダー "+lastTxt+" 確認":""}</span></div>
     ${pend.map(e=>{ const ch=calChoice(e); const id=esc(e.id); const cur=ch.c&&(ch.c.sessions||[])[ch.no-1];
@@ -584,13 +595,39 @@ function calendarView(){
     <div class="row note" style="margin-top:10px;gap:14px"><span><i class="cal-key plan"></i>予定</span><span><i class="cal-key done"></i>実施済</span><span><i class="cal-key late"></i>日付を過ぎて未確認</span><span>数字は第◯回。押すとその研修先を開きます。</span></div>
   </section>`;
 }
-function sortedClients(){
-  return [...state.clients].sort((a,b)=>{ const pa=progress(a), pb=progress(b); if(pa.complete!==pb.complete) return pa.complete?1:-1; return ((pa.next&&pa.next.date)||"9999").localeCompare((pb.next&&pb.next.date)||"9999"); });
+// 研修先の並び：①次回の日付順 ②日付未定 ③研修終了（最後に実施した日が新しい順）
+function clientGroups(){
+  const all=state.clients.map(c=>({c,p:progress(c)}));
+  const nm=(a,b)=>String(a.c.name).localeCompare(String(b.c.name),"ja");
+  const key=x=>x.p.next.date+(x.p.next.time||"");
+  const lastDate=x=>(x.c.sessions||[]).map(s=>s.date).filter(Boolean).sort().pop()||"";
+  return {
+    dated:   all.filter(x=>!x.p.complete && x.p.next && x.p.next.date).sort((a,b)=>key(a).localeCompare(key(b))||nm(a,b)).map(x=>x.c),
+    undated: all.filter(x=>!x.p.complete && !(x.p.next && x.p.next.date)).sort(nm).map(x=>x.c),
+    done:    all.filter(x=>x.p.complete).sort((a,b)=>lastDate(b).localeCompare(lastDate(a))||nm(a,b)).map(x=>x.c),
+  };
+}
+function sortedClients(){ const g=clientGroups(); return [...g.dated,...g.undated,...g.done]; }
+// 選択欄（経費・修了書・カレンダー確認）も同じ並びと区分で
+function clientOptions(sel){
+  const g=clientGroups();
+  const og=(label,list)=>list.length?`<optgroup label="${label}">${list.map(c=>`<option value="${esc(c.id)}"${c.id===sel?" selected":""}>${esc(c.name)}</option>`).join("")}</optgroup>`:"";
+  return og("次回の予定順",g.dated)+og("日付未定",g.undated)+og("研修終了",g.done);
+}
+// 一覧：3段に分け、研修終了は別枠でグレー表示
+function clientListHTML(selId){
+  const g=clientGroups();
+  const item=c=>clientCard(c)+(selId===c.id?clientDetail(c):"");
+  let h="";
+  if(g.dated.length) h+=`<div class="grp-h">次回の予定順<span>${g.dated.length}社</span></div>${g.dated.map(item).join("")}`;
+  if(g.undated.length) h+=`<div class="grp-h">日付未定<span>${g.undated.length}社</span></div>${g.undated.map(item).join("")}`;
+  if(g.done.length) h+=`<div class="grp-done"><div class="grp-h">研修終了<span>${g.done.length}社</span></div><div class="client-list">${g.done.map(item).join("")}</div></div>`;
+  return h;
 }
 function clientCard(c){
   const p=progress(c); const pend=pendingPeople(c);
   const right = p.complete ? (!pend.length?`<span class="stamp" title="修了書 ${certsOf(c.id).length}件発行済">修了</span>`:`<span class="pill seal">修了書 未発行${pend[0]?" "+pend.length+"名":""}</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
-  return `<button class="client" data-open="${esc(c.id)}" aria-current="${state.selected===c.id}">
+  return `<button class="client${p.complete?" ended":""}" data-open="${esc(c.id)}" aria-current="${state.selected===c.id}">
     <div><div class="name">${esc(c.name)}</div></div>
     <div>${right}</div>
     <div class="sub">${pips(p.done,p.total)}<span>${esc(c.program||"研修名未入力")}</span>${(c.participants||[]).length?`<span>受講者 ${c.participants.length}名</span>`:""}
@@ -604,7 +641,7 @@ function clientsView(){
   return `<section class="stack" style="max-width:980px">
       <div class="row between"><h2>研修先一覧</h2><button class="btn primary small w" data-act="new-client">＋ 研修先を追加</button></div>
       ${state.clients.length?`<p class="note" style="margin:-10px 0 0">研修先を押すとすぐ下に詳細が開きます。もう一度押すと閉じます。</p>`:""}
-      <div class="client-list">${state.clients.length? sortedClients().map(x=> clientCard(x) + (c&&x.id===c.id ? clientDetail(c) : "")).join("") : `<div class="empty"><b>研修先がまだありません</b>右上の「研修先を追加」から登録できます。</div>`}</div>
+      <div class="client-list">${state.clients.length? clientListHTML(c?c.id:null) : `<div class="empty"><b>研修先がまだありません</b>右上の「研修先を追加」から登録できます。</div>`}</div>
     </section>`;
 }
 function clientDetail(c){
@@ -686,7 +723,7 @@ function expenseForm(){
     <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:""}</div>
     <div class="grid g4">
       <label class="f">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||todayStr())}" required></label>
-      <label class="f">研修先<select id="ex-client" name="clientId"><option value="">（研修先なし・共通）</option>${state.clients.map(c=>`<option value="${esc(c.id)}" ${e.clientId===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+      <label class="f">研修先<select id="ex-client" name="clientId"><option value="">（研修先なし・共通）</option>${clientOptions(e.clientId)}</select></label>
       <label class="f">関連する回<select id="ex-session" name="sessionNo"><option value="">—</option>${c?(c.sessions||[]).map(s=>`<option value="${s.no}" ${Number(e.sessionNo)===s.no?"selected":""}>第${s.no}回${s.date?" "+fmtShort(s.date):""}</option>`).join(""):""}</select></label>
       <label class="f">区分<select id="ex-cat" name="category">${CATS.map(x=>`<option ${e.category===x?"selected":""}>${x}</option>`).join("")}</select></label>
       <label class="f" style="grid-column:span 2">内容・経路<input id="ex-desc" name="description" value="${esc(e.description)}" placeholder="例：東京→新大阪 新幹線 往復" required></label>
@@ -718,7 +755,7 @@ function expensesView(){
         </div>
       </div>
       <div class="grid g3">
-        <label class="f">研修先<select id="fx-client" data-fx="client"><option value="">すべて</option>${state.clients.map(c=>`<option value="${esc(c.id)}" ${f.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+        <label class="f">研修先<select id="fx-client" data-fx="client"><option value="">すべて</option>${clientOptions(f.client)}</select></label>
         <label class="f">月<select id="fx-month" data-fx="month"><option value="">すべて</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${m.replace("-","年")}月</option>`).join("")}</select></label>
         <label class="f">精算状況<select id="fx-status" data-fx="status"><option value="">すべて</option>${EXST.map(x=>`<option ${f.status===x?"selected":""}>${x}</option>`).join("")}</select></label>
       </div>
@@ -881,7 +918,7 @@ function certsView(){
     <section class="stack">
       <div class="row between"><h2>発行記録</h2>
         <div class="row">
-          <select id="cert-filter" data-certf="1" style="width:auto"><option value="">すべての研修先</option>${state.clients.map(c=>`<option value="${esc(c.id)}" ${state.certFilter===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
+          <select id="cert-filter" data-certf="1" style="width:auto"><option value="">すべての研修先</option>${clientOptions(state.certFilter)}</select>
           <button class="btn small" data-act="certs-pdf" ${live.length&&!state.exporting?"":"disabled"}>表示中をまとめてPDF（${live.length}枚）</button>
         </div></div>
       ${list.length?`<div class="tablewrap"><table>
