@@ -14,16 +14,17 @@
   --font-body:"Noto Sans JP","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
   --font-head:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;
   --r:6px;
+  --ch-done:#2b7bc0; --ch-plan:#d9822b;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#111821; --surface:#18212d; --surface-2:#1f2a38; --line:#2c3a4c;
   --fg:#e3e9f0; --muted:#97a4b5; --ink:#6fb0ec; --ink-strong:#8fc2f2; --ink-soft:#1c3048; --sky:#62b8e6; --sky-soft:#17303f;
-  --seal:#f07c70; --seal-soft:#3a2221; --ok:#5fcfa6; --ok-soft:#173329; --warn:#e6b955; --warn-soft:#372e17;
+  --seal:#f07c70; --seal-soft:#3a2221; --ok:#5fcfa6; --ok-soft:#173329; --warn:#e6b955; --warn-soft:#372e17; --ch-done:#3f8bd0; --ch-plan:#c97a26;
   --shadow:none; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#111821; --surface:#18212d; --surface-2:#1f2a38; --line:#2c3a4c;
   --fg:#e3e9f0; --muted:#97a4b5; --ink:#6fb0ec; --ink-strong:#8fc2f2; --ink-soft:#1c3048; --sky:#62b8e6; --sky-soft:#17303f;
-  --seal:#f07c70; --seal-soft:#3a2221; --ok:#5fcfa6; --ok-soft:#173329; --warn:#e6b955; --warn-soft:#372e17;
+  --seal:#f07c70; --seal-soft:#3a2221; --ok:#5fcfa6; --ok-soft:#173329; --warn:#e6b955; --warn-soft:#372e17; --ch-done:#3f8bd0; --ch-plan:#c97a26;
   --shadow:none; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.65;border-top:4px solid var(--ink)}
@@ -53,7 +54,7 @@ h3{font-size:15px}
 .crumb span:last-child{color:var(--fg)}
 .today{display:flex;align-items:center;gap:8px}
 .today .chip{background:var(--ink-soft);color:var(--ink);font-weight:700;font-size:12px;padding:2px 8px;border-radius:4px}
-.content{max-width:1180px;padding-block:14px 60px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
+.content{max-width:1560px;padding-block:14px 60px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
 .content>h1{margin:6px 0 22px}
 @media (max-width:760px){
   .app{display:block}
@@ -145,6 +146,25 @@ td.r,th.r{text-align:right}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* 月カレンダー */
+.home-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:20px;align-items:start}
+.home-side{display:flex;flex-direction:column;gap:20px;min-width:0}
+@media (max-width:1180px){.home-top{grid-template-columns:minmax(0,1fr)}}
+.trend h3{font-size:13px;font-weight:700;margin:14px 0 4px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.trend h3 .note{font-weight:400}
+.trend svg{display:block;width:100%;height:auto;overflow:visible}
+.trend .tk{font-size:10.5px;fill:var(--muted)}
+.trend .vl{font-size:10.5px;fill:var(--fg);font-weight:600}
+.trend .gl{stroke:var(--line);stroke-width:1}
+.trend .hit{fill:transparent;cursor:default}
+.trend .hit:hover{fill:var(--ink);fill-opacity:.08}
+.trend .lg{display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:2px}
+.trend .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.trend details{margin-top:10px;font-size:12px}
+.trend summary{cursor:pointer;color:var(--muted)}
+.trend table{width:100%;border-collapse:collapse;margin-top:6px}
+.trend td,.trend th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
+.trend td:first-child,.trend th:first-child{text-align:left}
+.tip{position:fixed;z-index:60;pointer-events:none;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap}
 .cs-panel{border-left:4px solid var(--sky)}
 .cs-panel h2{color:var(--ink)}
 .cs-item{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;background:var(--bg, transparent)}
@@ -363,8 +383,9 @@ function homeView(){
       <div class="kpi"><div class="l">修了書 発行済</div><div class="v">${certs}<small>件</small></div></div>
     </div>
     ${calSyncView()}
-    ${calendarView()}
-    <div class="two">
+    <div class="home-top">
+      ${calendarView()}
+      <div class="home-side">
       <section class="panel accent">
         <div class="row between"><h2>次の予定</h2><span class="note">今日 ${fmtShort(t)}</span></div>
         ${overdue.length?`<div class="banner" style="margin:10px 0 0">日付を過ぎて「実施済」になっていない回が ${overdue.length} 件あります。研修先の画面で確認してください。</div>`:""}
@@ -378,14 +399,67 @@ function homeView(){
         </div>
         ${undated.length?`<p class="note" style="margin:10px 0 0">次回の日付が未定：${undated.map(c=>esc(c.name)).join("、")}</p>`:""}
       </section>
-      <section class="panel">
+      ${trendView()}
+      </div>
+    </div>
+    <section class="panel">
         <div class="row between"><h2>研修先の進み具合</h2><button class="btn small w" data-act="new-client">＋ 研修先を追加</button></div>
         <div class="client-list" style="margin-top:12px">
         ${state.clients.length? sortedClients().map(c=>clientCard(c) + (state.selected===c.id ? clientDetail(c) : "")).join("") : `<div class="empty"><b>研修先がまだありません</b>「研修先を追加」から企業名と合計回数を登録してください。</div>`}
         </div>
-      </section>
-    </div>
+    </section>
   </div>`;
+}
+/* ---------- 月ごとの推移（研修回数・経費） ---------- */
+function trendMonths(){
+  const t=todayStr(); const [y,m]=t.split("-").map(Number); const out=[];
+  for(let i=-4;i<=1;i++){ const d=new Date(y,m-1+i,1); out.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`); }
+  return out;
+}
+function niceMax(v){ if(v<=0) return 1; const p=Math.pow(10,Math.floor(Math.log10(v))); const n=v/p; return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p; }
+function barPath(x,y,w,h,r){ if(h<=0) return ""; r=Math.min(r,h,w/2); return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`; }
+// stacks: [{key,color,label}], rows: [{label, values:{key:n}, tip}]
+function barChart(rows, stacks, fmtVal, curIdx){
+  const W=300,H=118,L=34,B=18,T=12, pw=W-L-4, ph=H-B-T;
+  const tot=rows.map(r=>stacks.reduce((n,s)=>n+(r.values[s.key]||0),0));
+  const max=niceMax(Math.max(...tot));
+  const bw=Math.min(26,pw/rows.length*0.56), step=pw/rows.length;
+  let g=`<line class="gl" x1="${L}" x2="${W-4}" y1="${T+ph}" y2="${T+ph}"/><line class="gl" x1="${L}" x2="${W-4}" y1="${T}" y2="${T}" stroke-dasharray="2 3"/><line class="gl" x1="${L}" x2="${W-4}" y1="${T+ph/2}" y2="${T+ph/2}" stroke-dasharray="2 3"/>`;
+  g+=`<text class="tk" x="${L-5}" y="${T+3}" text-anchor="end">${esc(fmtVal(max,true))}</text><text class="tk" x="${L-5}" y="${T+ph/2+3}" text-anchor="end">${esc(fmtVal(max/2,true))}</text><text class="tk" x="${L-5}" y="${T+ph+3}" text-anchor="end">0</text>`;
+  rows.forEach((r,i)=>{
+    const cx=L+step*i+step/2, x=cx-bw/2; let yTop=T+ph, first=true;
+    stacks.forEach(s=>{ const v=r.values[s.key]||0; if(!v) return; let hh=v/max*ph; const gap=first?0:2; hh=Math.max(hh-gap,1); yTop-=hh+gap;
+      // 下の段は角を丸めない（上端だけ丸める）
+      const top=stacks.slice(stacks.indexOf(s)+1).every(s2=>!(r.values[s2.key]));
+      g+= top?`<path d="${barPath(x,yTop,bw,hh,4)}" fill="var(${s.color})"/>`:`<rect x="${x}" y="${yTop}" width="${bw}" height="${hh}" fill="var(${s.color})"/>`;
+      first=false; });
+    if(i===curIdx && tot[i]) g+=`<text class="vl" x="${cx}" y="${yTop-4}" text-anchor="middle">${esc(fmtVal(tot[i]))}</text>`;
+    g+=`<text class="tk" x="${cx}" y="${H-4}" text-anchor="middle"${i===curIdx?' style="fill:var(--fg);font-weight:700"':""}>${esc(r.label)}</text>`;
+    g+=`<rect class="hit" x="${L+step*i+1}" y="${T-6}" width="${step-2}" height="${ph+6}" rx="4" data-tip="${esc(r.tip)}"><title>${esc(r.tip)}</title></rect>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rows.map(r=>r.tip).join("、"))}">${g}</svg>`;
+}
+function trendView(){
+  const ms=trendMonths(), cur=todayStr().slice(0,7), ci=ms.indexOf(cur);
+  const lab=ym=>Number(ym.slice(5))+"月";
+  const sess=ms.map(ym=>{ let d=0,p=0; state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(s.date&&s.date.startsWith(ym)){ s.done?d++:p++; } })); return {ym,d,p}; });
+  const exp=ms.map(ym=>({ym, v:state.expenses.filter(e=>String(e.date||"").startsWith(ym)).reduce((n,e)=>n+(Number(e.amount)||0),0)}));
+  const sRows=sess.map(s=>({label:lab(s.ym), values:{d:s.d,p:s.p}, tip:`${lab(s.ym)}：実施済 ${s.d}回・予定 ${s.p}回`}));
+  const eRows=exp.map(e=>({label:lab(e.ym), values:{v:e.v}, tip:`${lab(e.ym)}：経費 ${yen(e.v)}`}));
+  const yenShort=(v,axis)=>axis? (v>=10000?(Math.round(v/1000)/10)+"万":Math.round(v).toLocaleString()) : yen(v);
+  const sTot=sess.reduce((n,s)=>n+s.d+s.p,0), eTot=exp.reduce((n,e)=>n+e.v,0);
+  return `<section class="panel trend">
+    <div class="row between"><h2>月ごとの推移</h2><span class="note">${lab(ms[0])}〜${lab(ms[ms.length-1])}</span></div>
+    <h3>研修回数<span class="note">計 ${sTot}回</span></h3>
+    ${barChart(sRows,[{key:"d",color:"--ch-done"},{key:"p",color:"--ch-plan"}],(v)=>String(Math.round(v)),ci)}
+    <div class="lg"><span><i style="background:var(--ch-done)"></i>実施済</span><span><i style="background:var(--ch-plan)"></i>予定</span></div>
+    <h3>経費<span class="note">計 ${yen(eTot)}</span></h3>
+    ${barChart(eRows,[{key:"v",color:"--ch-done"}],yenShort,ci)}
+    <details><summary>数値を表で見る</summary>
+      <table><thead><tr><th>月</th><th>実施済</th><th>予定</th><th>経費</th></tr></thead><tbody>
+      ${ms.map((ym,i)=>`<tr><td>${ym.slice(0,4)}年${lab(ym)}</td><td>${sess[i].d}回</td><td>${sess[i].p}回</td><td>${yen(exp[i].v)}</td></tr>`).join("")}
+      </tbody></table></details>
+  </section>`;
 }
 /* ---------- Googleカレンダー連携 ---------- */
 const GCAL="Google Calendar";
@@ -1044,6 +1118,14 @@ document.addEventListener("submit", async ev=>{
   state.editingExpense = prev ? null : keep;
   toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
 });
+
+/* ---------- グラフのツールチップ ---------- */
+(()=>{ const tip=document.createElement("div"); tip.className="tip"; tip.hidden=true; document.body.appendChild(tip);
+  const pos=ev=>{ const w=tip.offsetWidth; tip.style.left=Math.min(ev.clientX+12, innerWidth-w-8)+"px"; tip.style.top=(ev.clientY-34)+"px"; };
+  document.addEventListener("mouseover",ev=>{ const t=ev.target.closest&&ev.target.closest("[data-tip]"); if(!t) return; const ti=t.querySelector("title"); if(ti){ t.dataset.t0=ti.textContent; ti.remove(); } tip.textContent=t.dataset.tip; tip.hidden=false; pos(ev); });
+  document.addEventListener("mousemove",ev=>{ if(!tip.hidden) pos(ev); });
+  document.addEventListener("mouseout",ev=>{ const t=ev.target.closest&&ev.target.closest("[data-tip]"); if(t) tip.hidden=true; });
+})();
 
 /* ---------- boot ---------- */
 render();
