@@ -50,12 +50,14 @@ h3{font-size:15px}
 .side .foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
 .foot-note{padding:0 4px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--surface-2);gap:2px;white-space:nowrap}
-.seg-b{border:0;background:none;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:600;line-height:1.4;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
-.seg-b:not(.on):hover,.seg-b:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
-.seg-b:first-child:not(.on):hover,.seg-b:first-child:not(.on):focus-visible{color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
+.seg-b{border:0;background:none;border-radius:999px;padding:3px 8px;font:inherit;font-size:12px;font-weight:600;line-height:1.4;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
+.seg-b.s-un:not(.on):hover,.seg-b.s-un:not(.on):focus-visible{background:var(--surface);color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
+.seg-b.s-ap:not(.on):hover,.seg-b.s-ap:not(.on):focus-visible{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.seg-b.s-ok:not(.on):hover,.seg-b.s-ok:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
 .seg-b.on{cursor:default}
-.seg-b.on.warn{background:var(--warn-soft);color:var(--warn)}
-.seg-b.on.ok{background:var(--ok);color:#fff}
+.seg-b.on.s-un{background:var(--warn-soft);color:var(--warn)}
+.seg-b.on.s-ap{background:var(--ink);color:#fff}
+.seg-b.on.s-ok{background:var(--ok);color:#fff}
 .seg-b:disabled{cursor:default;opacity:.6}
 td.payee{min-width:7em;max-width:12em}
 .extable th,.extable td{padding-left:8px;padding-right:8px}
@@ -314,7 +316,7 @@ const fmtShort = s => { if(!s) return "未定"; const [y,m,d]=s.split("-").map(N
 const daysUntil = s => { if(!s) return null; const [y,m,d]=s.split("-").map(Number); const t=new Date(); t.setHours(0,0,0,0); return Math.round((new Date(y,m-1,d)-t)/86400000); };
 const CATS = ["交通費","宿泊費","会場費","教材・印刷費","飲食費","通信費","その他"];
 const PAY = ["立替（現金）","立替（個人カード）","法人カード","請求書払い"];
-const EXST = ["未申請","申請済"];
+const EXST = ["未申請","申請済","承認"];
 // 以前の表記（未精算・申請中・精算済）も新しい表記に読み替える
 const ST = e => ({"未精算":"未申請","申請中":"申請済","精算済":"申請済"})[e&&e.status] || (e&&e.status) || "未申請";
 
@@ -410,7 +412,7 @@ function homeView(){
   const t=todayStr(), ym=t.slice(0,7);
   const active = state.clients.filter(c=>!progress(c).complete);
   const monthSessions = state.clients.reduce((n,c)=>n+(c.sessions||[]).filter(s=>s.date&&s.date.startsWith(ym)).length,0);
-  const unpaid = state.expenses.filter(e=>ST(e)!=="申請済").reduce((n,e)=>n+(Number(e.amount)||0),0);
+  const unpaid = state.expenses.filter(e=>ST(e)==="未申請").reduce((n,e)=>n+(Number(e.amount)||0),0);
   const certs = state.certs.filter(k=>!k.voided).length;
   const items=[];
   state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(!s.done && s.date) items.push({c,s}); }));
@@ -824,12 +826,12 @@ function expenseMonths(){ return [...new Set(state.expenses.map(e=>(e.date||"").
 function monthSummary(){
   const base=expensesExceptMonth(); const sum=a=>a.reduce((n,e)=>n+(Number(e.amount)||0),0);
   const ms=[...new Set(base.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse();
-  const rows=ms.map(m=>{ const l=base.filter(e=>(e.date||"").startsWith(m)); const un=l.filter(e=>ST(e)!=="申請済");
+  const rows=ms.map(m=>{ const l=base.filter(e=>(e.date||"").startsWith(m)); const un=l.filter(e=>ST(e)==="未申請"); const ap=l.filter(e=>ST(e)==="承認");
     return `<tr class="mrow" data-exmonth="${m}" tabindex="0">
       <td style="font-weight:600">${monthLabel(m)}</td>
       <td class="r num">${l.length}件</td>
       <td class="r num" style="font-weight:600">${yen(sum(l))}</td>
-      <td class="r num">${un.length?`<span class="pill warn">未申請 ${un.length}件</span> ${yen(sum(un))}`:'<span class="pill ok">すべて申請済</span>'}</td>
+      <td class="r num">${un.length?`<span class="pill warn">未申請 ${un.length}件</span> ${yen(sum(un))}`:ap.length===l.length?'<span class="pill ok">すべて承認</span>':'<span class="pill ink">すべて申請済</span>'}</td>
       <td class="r"><button class="btn small" data-exmonth="${m}">この月を見る</button></td>
     </tr>`; }).join("");
   return ms.length?`<div class="tablewrap"><table class="mtable">
@@ -864,11 +866,11 @@ function expenseForm(){
   </form>`;
 }
 function stSwitch(e){
-  const done=ST(e)==="申請済", id=esc(e.id);
-  const b=(label,on,cls)=> on
+  const cur=ST(e), id=esc(e.id);
+  const b=(label,cls)=> cur===label
     ? `<button class="seg-b on ${cls}" aria-pressed="true" tabindex="-1">${label}</button>`
-    : `<button class="seg-b w" aria-pressed="false" data-exst="${id}" data-to="${label}" title="${label}にする">${label}</button>`;
-  return `<div class="seg" role="group" aria-label="申請状況">${b("未申請",!done,"warn")}${b("申請済",done,"ok")}</div>`;
+    : `<button class="seg-b w ${cls}" aria-pressed="false" data-exst="${id}" data-to="${label}" title="${label}にする">${label}</button>`;
+  return `<div class="seg" role="group" aria-label="申請状況">${b("未申請","s-un")}${b("申請済","s-ap")}${b("承認","s-ok")}</div>`;
 }
 function expensesView(){
   const list=filteredExpenses(); const f=state.exFilter;
@@ -877,7 +879,7 @@ function expensesView(){
   const months=expenseMonths();
   if(f.month && !months.includes(f.month)) f.month="";
   const picked=!!f.month;
-  const unsettled=picked?list.filter(e=>ST(e)!=="申請済"):[];
+  const unsettled=picked?list.filter(e=>ST(e)==="未申請"):[];
   const mi=months.indexOf(f.month), older=picked?months[mi+1]:null, newer=picked&&mi>0?months[mi-1]:null;
   return `<div class="stack">
     ${expenseForm()}
@@ -1103,9 +1105,12 @@ document.addEventListener("click", async ev=>{
   const t=ev.target.closest("button"); if(!t) return;
   if(t.dataset.exst){
     const e=state.expenses.find(x=>x.id===t.dataset.exst); if(!e||state.readonly) return;
-    const patch = t.dataset.to==="申請済" ? {status:"申請済", settledAt:todayStr()} : {status:"未申請", settledAt:""};
+    const to=t.dataset.to; if(!EXST.includes(to)) return;
+    const patch = to==="承認" ? {status:"承認", settledAt:e.settledAt||todayStr(), approvedAt:todayStr()}
+      : to==="申請済" ? {status:"申請済", settledAt:e.settledAt||todayStr(), approvedAt:""}
+      : {status:"未申請", settledAt:"", approvedAt:""};
     Object.assign(e,patch); render();
-    try{ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update(patch)); toast(patch.status==="申請済"?"申請済にしました":"未申請に戻しました"); }catch{}
+    try{ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update(patch)); toast(to==="承認"?"承認にしました":to==="申請済"?"申請済にしました":"未申請に戻しました"); }catch{}
     return;
   }
   if(t.dataset.exmonth!==undefined){ state.exFilter.month=t.dataset.exmonth; render(); return; }
@@ -1187,7 +1192,7 @@ document.addEventListener("click", async ev=>{
   if(t.dataset.void){ state.confirm={type:"cert",id:t.dataset.void}; render(); return; }
   if(t.dataset.voidYes){ const id=t.dataset.voidYes; state.confirm=null; await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).update({voided:true, voidedAt:new Date().toISOString()})); toast("修了書を取り消しました"); return; }
   if(act==="settle"){
-    const targets=filteredExpenses().filter(e=>ST(e)!=="申請済");
+    const targets=filteredExpenses().filter(e=>ST(e)==="未申請");
     for(const e of targets){ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update({status:"申請済", settledAt:todayStr()})); }
     toast(`${targets.length}件を申請済にしました`); return;
   }
