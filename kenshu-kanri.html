@@ -49,6 +49,21 @@ h3{font-size:15px}
 .nav-item[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
 .side .foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
 .foot-note{padding:0 4px}
+.ocr-drop{width:100%;display:flex;align-items:center;gap:14px;text-align:left;border:1.5px dashed var(--line);background:var(--surface-2);border-radius:var(--r);padding:14px 16px;cursor:pointer;color:var(--fg);font:inherit;transition:border-color .12s,background .12s}
+.ocr-drop:hover,.ocr-drop:focus-visible,.ocr-drop.drag{border-color:var(--ink);background:var(--ink-soft)}
+.ocr-drop:disabled{cursor:progress;opacity:.7}
+.ocr-drop svg{width:34px;height:34px;flex:none;stroke:var(--ink);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ocr-t b{display:block;font-size:14px}
+.ocr-t span{display:block;font-size:12px;color:var(--muted);margin-top:3px;line-height:1.5}
+.ocr-msg{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;line-height:1.5;padding:8px 12px;border-radius:var(--r)}
+.ocr-msg>span:not(.ocr-spin){flex:1}
+.ocr-msg.busy{background:var(--ink-soft);color:var(--ink)}
+.ocr-msg.ok{background:var(--ok-soft);color:var(--ok)}
+.ocr-msg.err{background:var(--warn-soft);color:var(--warn)}
+.ocr-spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ocrspin .8s linear infinite;flex:none}
+@keyframes ocrspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ocr-spin{animation:none}}
+label.f.filled input,label.f.filled select{background:var(--ok-soft);border-color:var(--ok)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--surface-2);gap:2px;white-space:nowrap}
 .seg-b{border:0;background:none;border-radius:999px;padding:3px 8px;font:inherit;font-size:12px;font-weight:600;line-height:1.4;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
 .seg-b.s-un:not(.on):hover,.seg-b.s-un:not(.on):focus-visible{background:var(--surface);color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
@@ -843,21 +858,148 @@ function filteredExpenses(){
   return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.month||(e.date||"").startsWith(f.month))&&(!f.status||ST(e)===f.status))
     .sort((a,b)=>(b.date||"").localeCompare(a.date||""));
 }
+/* ---------- 領収書・PDFの読み取り（Claude） ---------- */
+const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+let pdfjsP=null, ocrCtl=null;
+function loadPdfjs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(pdfjsP) return pdfjsP;
+  pdfjsP=new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=PDFJS+"pdf.min.js";
+    s.onload=()=>{ try{ window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js"; res(window.pdfjsLib); }catch(e){ pdfjsP=null; rej(e); } };
+    s.onerror=()=>{ pdfjsP=null; rej(new Error("pdfjs")); }; document.head.appendChild(s); });
+  return pdfjsP;
+}
+const canvasBlob=(cv,type="image/jpeg",q=0.9)=>new Promise(r=>cv.toBlob(r,type,q));
+async function pdfToInputs(file,maxImages){
+  const lib=await loadPdfjs();
+  const pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const images=[]; let text="";
+  for(let i=1;i<=Math.min(pdf.numPages,10);i++){
+    const pg=await pdf.getPage(i);
+    if(text.length<8000){ const tc=await pg.getTextContent(); const t=tc.items.map(x=>x.str).join(" ").trim(); if(t) text+=`\n[${i}ページ目]\n`+t; }
+    if(images.length<maxImages){
+      const v1=pg.getViewport({scale:1}); const vp=pg.getViewport({scale:Math.min(2.5,1800/Math.max(v1.width,v1.height))});
+      const cv=document.createElement("canvas"); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
+      const ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:ctx,viewport:vp}).promise; images.push(await canvasBlob(cv));
+    }
+  }
+  return {images, text:text.trim().slice(0,8000)};
+}
+async function imageToBlob(file){
+  if(file.size<4e6) return file;
+  const bmp=await createImageBitmap(file); const s=Math.min(1,2000/Math.max(bmp.width,bmp.height));
+  const cv=document.createElement("canvas"); cv.width=Math.round(bmp.width*s); cv.height=Math.round(bmp.height*s);
+  cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height); return await canvasBlob(cv);
+}
+function ocrPrompt(text){
+  return `あなたは経費精算の入力を手伝います。添付の画像は、研修講師の出張などで使った領収書・レシート・利用明細・請求書です。${text?"PDFから取り出した文字も下に付けます（画像と食い違うときは画像を優先）。":""}
+経費の入力項目を読み取り、次の形のJSONだけで答えてください。
+
+{"expenses":[{"date":"YYYY-MM-DD","amount":12345,"payee":"支払先","description":"内容・経路","category":"区分","payMethod":null}],"note":""}
+
+決まり:
+- 領収書1枚につき1件。1つのファイルに別々の領収書・明細が複数あるときだけ複数件にする（同じ領収書の内訳は分けない）。
+- amount は税込の支払総額（円・数字のみ）。
+- payee は店名・会社名。
+- description は短く。交通は「手段 出発→到着」の形。宿泊は「ホテル名 1泊」など。
+- category は次のどれか: ${CATS.join("、")}（電車・新幹線・バス・タクシー・駐車場・高速代は交通費）。
+- payMethod は書類から明らかなときだけ次のどれか、分からなければ null: ${PAY.join("、")}（現金払いと分かれば「立替（現金）」。カード払いで個人か法人か分からなければ null）。
+- 和暦は西暦に直す。年が書かれていなければ ${todayStr().slice(0,4)} 年とする。今日は ${todayStr()}。
+- 読み取れない項目は null。note には確認してほしい点を日本語1文で（なければ空文字）。
+${text?"\n--- PDFの文字 ---\n"+text:""}`;
+}
+function ocrNormalize(x){
+  if(!x||typeof x!=="object") return null;
+  const o={}; const d=String(x.date||"").trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(d)) o.date=d;
+  const a=Number(String(x.amount??"").replace(/[^\d.]/g,"")); if(a>0) o.amount=Math.round(a);
+  if(x.payee) o.payee=String(x.payee).trim().slice(0,80);
+  if(x.description) o.description=String(x.description).trim().slice(0,120);
+  if(CATS.includes(x.category)) o.category=x.category;
+  if(PAY.includes(x.payMethod)) o.payMethod=x.payMethod;
+  if(!Object.keys(o).length) return null;
+  o.receipt="あり"; return o;
+}
+function ocrLoad(x, rest, name, note, total){
+  const cur = state.editingExpense && !state.editingExpense.id ? state.editingExpense : {};
+  const base = {...x, status:"未申請"}; const filled=Object.keys(x);
+  if(x.date){ const hits=[]; state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(s.date===x.date) hits.push([c.id,s.no]); }));
+    if(hits.length===1){ base.clientId=hits[0][0]; base.sessionNo=hits[0][1]; filled.push("clientId","sessionNo"); } }
+  if(!base.clientId && cur.clientId){ base.clientId=cur.clientId; base.sessionNo=cur.sessionNo||""; }
+  state.editingExpense=base;
+  const pos = total>1 ? `（${total}件中${total-rest.length}件目）` : "";
+  state.ocr={kind:"ok", filled, queue:rest, name, total,
+    msg:`「${name}」から読み取りました${pos}。色の付いた欄を確認・修正して「経費を追加」を押してください。`+(note?` 確認してほしい点：${note}`:"")};
+  render(); $("#exForm")?.scrollIntoView({behavior:"smooth",block:"start"});
+}
+const OCR_ERR={
+  not_granted:"Claudeによる読み取りが許可されていません。", sampling_disabled:"このアカウントではClaudeによる読み取りが使えません。",
+  images_unavailable:"この画面では画像の読み取りが使えません。", image_rejected:"このファイルは読み取れませんでした（大きすぎる・形式が違うなど）。",
+  rate_limited:"Claudeの利用が混み合っているか、利用上限に達しています。しばらくしてからお試しください。",
+  pdf:"PDFを開けませんでした。ファイルが壊れていないか確認してください。"
+};
+async function ocrRun(file){
+  if(!file || !state.sample || (state.ocr&&state.ocr.busy) || state.readonly) return;
+  if(state.editingExpense&&state.editingExpense.id){ toast("編集中の経費があります。「編集をやめる」を押してから読み込んでください。"); return; }
+  const isPdf = file.type==="application/pdf" || /\.pdf$/i.test(file.name||"");
+  if(!isPdf && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)){ state.ocr={kind:"err",msg:"PDF・JPG・PNG のファイルを選んでください。"}; render(); return; }
+  const name=file.name||"貼り付けた画像";
+  state.ocr={kind:"busy",busy:true,msg:`「${name}」を読み取っています…（数十秒かかることがあります）`}; render();
+  ocrCtl=new AbortController();
+  try{
+    const lim=await state.sample.limits().catch(()=>null); const maxImg=lim&&lim.images?lim.images.maxCount:0;
+    if(!maxImg) throw {code:"images_unavailable"};
+    let images, text="";
+    if(isPdf){ try{ const r=await pdfToInputs(file, Math.min(3,maxImg)); images=r.images; text=r.text; }catch(e){ throw {code:"pdf"}; } }
+    else images=[await imageToBlob(file)];
+    const res=await state.sample.json(ocrPrompt(text), {images, signal:ocrCtl.signal});
+    const raw = Array.isArray(res&&res.expenses) ? res.expenses : Array.isArray(res) ? res : [res];
+    const list = raw.map(ocrNormalize).filter(Boolean);
+    if(!list.length){ state.ocr={kind:"err",msg:"経費として読み取れる内容が見つかりませんでした。手で入力してください。"}; render(); return; }
+    ocrLoad(list[0], list.slice(1), name, res&&typeof res.note==="string"?res.note.trim():"", list.length);
+  }catch(e){
+    if(e&&e.code==="cancelled"){ state.ocr={}; render(); return; }
+    if(e&&["not_granted","sampling_disabled","not_declared","images_unavailable"].includes(e.code)) state.sample=null;
+    state.ocr={kind:"err", msg:OCR_ERR[e&&e.code]||"うまく読み取れませんでした。もう一度お試しいただくか、手で入力してください。"}; render();
+    if(!state.sample) toast(state.ocr.msg);
+  }finally{ ocrCtl=null; }
+}
+function ocrZone(){
+  if(!state.sample || state.readonly) return "";
+  const o=state.ocr||{};
+  const icon=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>`;
+  return `<div class="ocr">
+    <input type="file" id="ocr-file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden>
+    <button type="button" class="ocr-drop" data-act="ocr-pick" ${o.busy?"disabled":""}>${icon}
+      <span class="ocr-t"><b>領収書・PDFから読み取る</b><span>ファイルをここにドラッグ、クリックして選ぶ、または画像を貼り付け（PDF・JPG・PNG）。読み取った内容がフォームに入るので、確認してから「経費を追加」を押します。</span></span></button>
+    ${o.msg?`<div class="ocr-msg ${o.kind}" role="status">${o.busy?'<span class="ocr-spin" aria-hidden="true"></span>':""}<span>${esc(o.msg)}</span>${o.busy?'<button type="button" class="btn small" data-act="ocr-stop">中止</button>':""}</div>`:""}
+  </div>`;
+}
+document.addEventListener("dragover", ev=>{ const z=ev.target.closest&&ev.target.closest(".ocr-drop"); if(!z) return; ev.preventDefault(); z.classList.add("drag"); });
+document.addEventListener("dragleave", ev=>{ const z=ev.target.closest&&ev.target.closest(".ocr-drop"); if(z) z.classList.remove("drag"); });
+document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.closest(".ocr-drop"); if(!z) return; ev.preventDefault(); z.classList.remove("drag"); const f=ev.dataTransfer&&ev.dataTransfer.files[0]; if(f) ocrRun(f); });
+document.addEventListener("paste", ev=>{ if(state.view!=="expenses"||!state.sample) return; const a=document.activeElement; if(a&&/INPUT|TEXTAREA/.test(a.tagName)) return; const f=ev.clipboardData&&ev.clipboardData.files[0]; if(f){ ev.preventDefault(); ocrRun(f); } });
+document.addEventListener("change", ev=>{ if(ev.target.id!=="ocr-file") return; const f=ev.target.files[0]; ev.target.value=""; if(f) ocrRun(f); });
+
 function expenseForm(){
   const e = state.editingExpense || {};
   const c = state.clients.find(c=>c.id===e.clientId);
+  const o = state.ocr||{};
+  const F = k => (!e.id && o.kind==="ok" && (o.filled||[]).includes(k)) ? " filled" : "";
   return `<form class="panel stack" id="exForm">
-    <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:""}</div>
+    <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:o.kind==="ok"?`<button type="button" class="btn small" data-act="ocr-clear">読み取り結果を消す</button>`:""}</div>
+    ${!e.id?ocrZone():""}
     <div class="grid g4">
-      <label class="f">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||todayStr())}" required></label>
-      <label class="f">研修先<select id="ex-client" name="clientId"><option value="">（研修先なし・共通）</option>${clientOptions(e.clientId)}</select></label>
-      <label class="f">関連する回<select id="ex-session" name="sessionNo"><option value="">—</option>${c?(c.sessions||[]).map(s=>`<option value="${s.no}" ${Number(e.sessionNo)===s.no?"selected":""}>第${s.no}回${s.date?" "+fmtShort(s.date):""}</option>`).join(""):""}</select></label>
-      <label class="f">区分<select id="ex-cat" name="category">${CATS.map(x=>`<option ${e.category===x?"selected":""}>${x}</option>`).join("")}</select></label>
-      <label class="f" style="grid-column:span 2">内容・経路<input id="ex-desc" name="description" value="${esc(e.description)}" placeholder="例：東京→新大阪 新幹線 往復" required></label>
-      <label class="f">支払先<input id="ex-payee" name="payee" value="${esc(e.payee)}" placeholder="例：JR東海"></label>
-      <label class="f">金額（税込・円）<input type="number" id="ex-amount" name="amount" min="0" step="1" inputmode="numeric" value="${esc(e.amount)}" required></label>
-      <label class="f">支払方法<select id="ex-pay" name="payMethod">${PAY.map(x=>`<option ${e.payMethod===x?"selected":""}>${x}</option>`).join("")}</select></label>
-      <label class="f">領収書<select id="ex-receipt" name="receipt"><option value="あり" ${e.receipt!=="なし"?"selected":""}>あり</option><option value="なし" ${e.receipt==="なし"?"selected":""}>なし</option></select></label>
+      <label class="f${F("date")}">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||todayStr())}" required></label>
+      <label class="f${F("clientId")}">研修先<select id="ex-client" name="clientId"><option value="">（研修先なし・共通）</option>${clientOptions(e.clientId)}</select></label>
+      <label class="f${F("sessionNo")}">関連する回<select id="ex-session" name="sessionNo"><option value="">—</option>${c?(c.sessions||[]).map(s=>`<option value="${s.no}" ${Number(e.sessionNo)===s.no?"selected":""}>第${s.no}回${s.date?" "+fmtShort(s.date):""}</option>`).join(""):""}</select></label>
+      <label class="f${F("category")}">区分<select id="ex-cat" name="category">${CATS.map(x=>`<option ${e.category===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      <label class="f${F("description")}" style="grid-column:span 2">内容・経路<input id="ex-desc" name="description" value="${esc(e.description)}" placeholder="例：東京→新大阪 新幹線 往復" required></label>
+      <label class="f${F("payee")}">支払先<input id="ex-payee" name="payee" value="${esc(e.payee)}" placeholder="例：JR東海"></label>
+      <label class="f${F("amount")}">金額（税込・円）<input type="number" id="ex-amount" name="amount" min="0" step="1" inputmode="numeric" value="${esc(e.amount)}" required></label>
+      <label class="f${F("payMethod")}">支払方法<select id="ex-pay" name="payMethod">${PAY.map(x=>`<option ${e.payMethod===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      <label class="f${F("receipt")}">領収書<select id="ex-receipt" name="receipt"><option value="あり" ${e.receipt!=="なし"?"selected":""}>あり</option><option value="なし" ${e.receipt==="なし"?"selected":""}>なし</option></select></label>
       <label class="f">申請状況<select id="ex-status" name="status">${EXST.map(x=>`<option ${ST(e)===x?"selected":""}>${x}</option>`).join("")}</select></label>
       <label class="f">先方へ請求<select id="ex-bill" name="billable"><option value="する" ${e.billable==="する"?"selected":""}>する</option><option value="しない" ${e.billable!=="する"?"selected":""}>しない</option></select></label>
     </div>
@@ -1186,6 +1328,9 @@ document.addEventListener("click", async ev=>{
     render(); await saveClient(c); await maybeIssue(c); return;
   }
   if(act==="ex-cancel"){ state.editingExpense=null; render(); return; }
+  if(act==="ocr-pick"){ $("#ocr-file")?.click(); return; }
+  if(act==="ocr-stop"){ ocrCtl?.abort(); return; }
+  if(act==="ocr-clear"){ state.editingExpense=null; state.ocr={}; render(); return; }
   if(t.dataset.exedit){ state.editingExpense={...state.expenses.find(e=>e.id===t.dataset.exedit)}; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(t.dataset.exdel){ state.confirm={type:"exp",id:t.dataset.exdel}; render(); return; }
   if(t.dataset.exdelYes){ const id=t.dataset.exdelYes; state.confirm=null; await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).delete()); toast("経費を削除しました"); return; }
@@ -1252,6 +1397,11 @@ document.addEventListener("submit", async ev=>{
   const prev=state.expenses.find(e=>e.id===id);
   const body={...d, createdAt: prev?prev.createdAt:new Date().toISOString()};
   await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).set(body));
+  if(!prev && state.ocr && state.ocr.kind==="ok"){
+    const q=state.ocr.queue||[];
+    if(q.length){ toast("経費を追加しました。次の読み取り結果を表示します"); ocrLoad(q[0], q.slice(1), state.ocr.name, "", state.ocr.total); return; }
+    state.ocr={};
+  }
   const keep={date:d.date, clientId:d.clientId, sessionNo:d.sessionNo};
   state.editingExpense = prev ? null : keep;
   toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
@@ -1267,6 +1417,7 @@ render();
   state.db=db;
   try{ state.downloads = await cl.use("downloads"); }catch{}
   try{ state.assets = await cl.use("assets"); }catch{}
+  (async()=>{ try{ const s=await cl.use("sample"); if(!s) return; const lim=await s.limits().catch(()=>null); if(lim&&lim.images){ state.sample=s; render(); } }catch{} })();
   db.doc("settings/issuer").onSnapshot(s=>{ state.settings = s.exists ? JSON.parse(JSON.stringify(s.data())) : {}; const a=document.activeElement; if(a&&a.dataset&&a.dataset.set) return; render(); }, ()=>{});
   try{ const u=await cl.use("user"); if(u){ const w=await u.can("data.write"); if(w===false){ state.readonly=true; setStatus("閲覧のみの権限で開いています。編集はできません。","info"); } } }catch{}
   const timer=setTimeout(()=>{ if(!(state.ready.c&&state.ready.e&&state.ready.k)) setStatus("データにまだ接続できません。通信状況を確認してください。"); },10000);
