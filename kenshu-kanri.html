@@ -49,6 +49,10 @@ h3{font-size:15px}
 .nav-item[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
 .side .foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
 .foot-note{padding:0 4px}
+.mtable tr.mrow{cursor:pointer}
+.mtable tr.mrow:hover td{background:var(--surface-2)}
+.mnav-cur{font-size:16px;min-width:7em;text-align:center}
+@media (max-width:560px){.mnav{flex-wrap:wrap;gap:8px}}
 .gear{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--fg);font:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left}
 .gear svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .gear:hover{background:var(--surface-2)}
@@ -798,6 +802,27 @@ function clientDetail(c){
   </div>`;
 }
 
+function expensesExceptMonth(){
+  const f=state.exFilter;
+  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.status||e.status===f.status));
+}
+const monthLabel=m=>{ const [y,mm]=String(m).split("-"); return `${y}年${Number(mm)}月`; };
+function expenseMonths(){ return [...new Set(state.expenses.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse(); }
+function monthSummary(){
+  const base=expensesExceptMonth(); const sum=a=>a.reduce((n,e)=>n+(Number(e.amount)||0),0);
+  const ms=[...new Set(base.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse();
+  const rows=ms.map(m=>{ const l=base.filter(e=>(e.date||"").startsWith(m)); const un=l.filter(e=>e.status!=="精算済");
+    return `<tr class="mrow" data-exmonth="${m}" tabindex="0">
+      <td style="font-weight:600">${monthLabel(m)}</td>
+      <td class="r num">${l.length}件</td>
+      <td class="r num" style="font-weight:600">${yen(sum(l))}</td>
+      <td class="r num">${un.length?`<span class="pill warn">未精算 ${un.length}件</span> ${yen(sum(un))}`:'<span class="pill ok">すべて精算済</span>'}</td>
+      <td class="r"><button class="btn small" data-exmonth="${m}">この月を見る</button></td>
+    </tr>`; }).join("");
+  return ms.length?`<div class="tablewrap"><table class="mtable">
+    <thead><tr><th>月</th><th class="r">件数</th><th class="r">合計</th><th class="r">未精算</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>上のフォームから日付・区分・金額を入力して追加してください。</div>`;
+}
 function filteredExpenses(){
   const f=state.exFilter;
   return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.month||(e.date||"").startsWith(f.month))&&(!f.status||e.status===f.status))
@@ -829,22 +854,34 @@ function expensesView(){
   const list=filteredExpenses(); const f=state.exFilter;
   const total=list.reduce((n,e)=>n+(Number(e.amount)||0),0);
   const byCat=CATS.map(c=>[c,list.filter(e=>e.category===c).reduce((n,e)=>n+(Number(e.amount)||0),0)]).filter(x=>x[1]>0);
-  const months=[...new Set(state.expenses.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse();
-  const unsettled=list.filter(e=>e.status!=="精算済");
+  const months=expenseMonths();
+  if(f.month && !months.includes(f.month)) f.month="";
+  const picked=!!f.month;
+  const unsettled=picked?list.filter(e=>e.status!=="精算済"):[];
+  const mi=months.indexOf(f.month), older=picked?months[mi+1]:null, newer=picked&&mi>0?months[mi-1]:null;
   return `<div class="stack">
     ${expenseForm()}
     <section class="stack">
       <div class="row between"><h2>経費一覧</h2>
         <div class="row">
-          <button class="btn small" data-act="csv" ${list.length?"":"disabled"}>CSVで保存</button>
-          <button class="btn small" data-act="copy" ${list.length?"":"disabled"}>表をコピー</button>
+          <button class="btn small" data-act="csv" ${picked&&list.length?"":"disabled"}>CSVで保存</button>
+          <button class="btn small" data-act="copy" ${picked&&list.length?"":"disabled"}>表をコピー</button>
           <button class="btn small w" data-act="settle" ${unsettled.length?"":"disabled"}>表示中を精算済にする（${unsettled.length}件）</button>
         </div>
       </div>
       <div class="grid g3">
         <label class="f">研修先<select id="fx-client" data-fx="client"><option value="">すべて</option>${clientOptions(f.client)}</select></label>
-        <label class="f">月<select id="fx-month" data-fx="month"><option value="">すべて</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${m.replace("-","年")}月</option>`).join("")}</select></label>
+        <label class="f">月<select id="fx-month" data-fx="month"><option value="">月ごとの一覧</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${monthLabel(m)}</option>`).join("")}</select></label>
         <label class="f">精算状況<select id="fx-status" data-fx="status"><option value="">すべて</option>${EXST.map(x=>`<option ${f.status===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      </div>
+      ${!picked?`<p class="note" style="margin:0">月を選ぶと、その月の経費が表示されます。</p>${monthSummary()}`:`
+      <div class="row between mnav">
+        <button class="btn small" data-exmonth="" >← 月ごとの一覧</button>
+        <div class="row" style="gap:8px">
+          <button class="btn small" ${older?`data-exmonth="${older}"`:"disabled"} aria-label="前の月">‹ 前の月</button>
+          <b class="mnav-cur">${monthLabel(f.month)}</b>
+          <button class="btn small" ${newer?`data-exmonth="${newer}"`:"disabled"} aria-label="次の月">次の月 ›</button>
+        </div>
       </div>
       <div class="panel row between">
         <div class="sumcats">${byCat.map(([c,v])=>`<span>${c} <b>${yen(v)}</b></span>`).join("")||'<span class="muted">該当なし</span>'}</div>
@@ -865,7 +902,7 @@ function expensesView(){
           <td>${e.billable==="する"?'<span class="pill ink">請求</span>':'—'}</td>
           <td><span class="pill ${e.status==="精算済"?"ok":e.status==="申請中"?"ink":"warn"}">${esc(e.status||"未精算")}</span></td>
           <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`}</td>
-        </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>上のフォームから日付・区分・金額を入力して追加してください。</div>`}
+        </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>研修先や精算状況の条件を変えてみてください。</div>`}`}
     </section>
   </div>`;
 }
@@ -1035,8 +1072,16 @@ function newSessions(n, existing=[]){
   const out=[]; for(let i=0;i<n;i++){ out.push(existing[i] ? {...existing[i], no:i+1} : {no:i+1,date:"",time:"",place:"",memo:"",done:false}); } return out;
 }
 
+document.addEventListener("click", ev=>{
+  if(ev.target.closest("button")) return;
+  const r=ev.target.closest("tr.mrow"); if(r){ state.exFilter.month=r.dataset.exmonth; render(); }
+});
+document.addEventListener("keydown", ev=>{
+  const r=ev.target.closest&&ev.target.closest("tr.mrow"); if(r&&(ev.key==="Enter"||ev.key===" ")){ ev.preventDefault(); state.exFilter.month=r.dataset.exmonth; render(); }
+});
 document.addEventListener("click", async ev=>{
   const t=ev.target.closest("button"); if(!t) return;
+  if(t.dataset.exmonth!==undefined){ state.exFilter.month=t.dataset.exmonth; render(); return; }
   if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; if(state.view==="home") state.selected=null; render(); return; }
   if(t.dataset.open){
     // ホームのカードはホームの中で開閉、それ以外（次の予定の「開く」など）は研修先画面へ
