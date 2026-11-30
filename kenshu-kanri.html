@@ -49,6 +49,17 @@ h3{font-size:15px}
 .nav-item[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
 .side .foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
 .foot-note{padding:0 4px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--surface-2);gap:2px;white-space:nowrap}
+.seg-b{border:0;background:none;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:600;line-height:1.4;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
+.seg-b:not(.on):hover,.seg-b:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
+.seg-b:first-child:not(.on):hover,.seg-b:first-child:not(.on):focus-visible{color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
+.seg-b.on{cursor:default}
+.seg-b.on.warn{background:var(--warn-soft);color:var(--warn)}
+.seg-b.on.ok{background:var(--ok);color:#fff}
+.seg-b:disabled{cursor:default;opacity:.6}
+td.payee{min-width:7em;max-width:12em}
+.extable th,.extable td{padding-left:8px;padding-right:8px}
+.extable td.wrap{min-width:150px}
 .mtable tr.mrow{cursor:pointer}
 .mtable tr.mrow:hover td{background:var(--surface-2)}
 .mnav-cur{font-size:16px;min-width:7em;text-align:center}
@@ -852,6 +863,13 @@ function expenseForm(){
     <div class="row"><button class="btn primary w" type="submit">${e.id?"変更を保存":"経費を追加"}</button></div>
   </form>`;
 }
+function stSwitch(e){
+  const done=ST(e)==="申請済", id=esc(e.id);
+  const b=(label,on,cls)=> on
+    ? `<button class="seg-b on ${cls}" aria-pressed="true" tabindex="-1">${label}</button>`
+    : `<button class="seg-b w" aria-pressed="false" data-exst="${id}" data-to="${label}" title="${label}にする">${label}</button>`;
+  return `<div class="seg" role="group" aria-label="申請状況">${b("未申請",!done,"warn")}${b("申請済",done,"ok")}</div>`;
+}
 function expensesView(){
   const list=filteredExpenses(); const f=state.exFilter;
   const total=list.reduce((n,e)=>n+(Number(e.amount)||0),0);
@@ -889,7 +907,7 @@ function expensesView(){
         <div class="sumcats">${byCat.map(([c,v])=>`<span>${c} <b>${yen(v)}</b></span>`).join("")||'<span class="muted">該当なし</span>'}</div>
         <div style="font-weight:600">合計 <span class="num" style="font-size:18px">${yen(total)}</span> <span class="note">${list.length}件</span></div>
       </div>
-      ${list.length?`<div class="tablewrap"><table>
+      ${list.length?`<div class="tablewrap"><table class="extable">
         <thead><tr><th>日付</th><th>研修先</th><th>回</th><th>区分</th><th>内容・経路</th><th>支払先</th><th class="r">金額</th><th>支払方法</th><th>領収書</th><th>請求</th><th>状況</th><th></th></tr></thead>
         <tbody>${list.map(e=>`<tr>
           <td class="num">${fmtShort(e.date)}</td>
@@ -897,12 +915,12 @@ function expensesView(){
           <td>${e.sessionNo?"第"+esc(e.sessionNo)+"回":"—"}</td>
           <td>${esc(e.category)}</td>
           <td class="wrap">${esc(e.description)}${e.memo?`<div class="note">${esc(e.memo)}</div>`:""}</td>
-          <td>${esc(e.payee)}</td>
+          <td class="wrap payee">${esc(e.payee)}</td>
           <td class="r num" style="font-weight:600">${yen(e.amount)}</td>
           <td>${esc(e.payMethod)}</td>
           <td>${e.receipt==="なし"?'<span class="pill warn">なし</span>':'あり'}</td>
           <td>${e.billable==="する"?'<span class="pill ink">請求</span>':'—'}</td>
-          <td><span class="pill ${ST(e)==="申請済"?"ok":"warn"}">${esc(ST(e))}</span></td>
+          <td>${stSwitch(e)}</td>
           <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`}</td>
         </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>研修先や申請状況の条件を変えてみてください。</div>`}`}
     </section>
@@ -1083,6 +1101,13 @@ document.addEventListener("keydown", ev=>{
 });
 document.addEventListener("click", async ev=>{
   const t=ev.target.closest("button"); if(!t) return;
+  if(t.dataset.exst){
+    const e=state.expenses.find(x=>x.id===t.dataset.exst); if(!e||state.readonly) return;
+    const patch = t.dataset.to==="申請済" ? {status:"申請済", settledAt:todayStr()} : {status:"未申請", settledAt:""};
+    Object.assign(e,patch); render();
+    try{ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update(patch)); toast(patch.status==="申請済"?"申請済にしました":"未申請に戻しました"); }catch{}
+    return;
+  }
   if(t.dataset.exmonth!==undefined){ state.exFilter.month=t.dataset.exmonth; render(); return; }
   if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; if(state.view==="home") state.selected=null; render(); return; }
   if(t.dataset.open){
