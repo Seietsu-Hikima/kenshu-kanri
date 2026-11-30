@@ -303,7 +303,9 @@ const fmtShort = s => { if(!s) return "未定"; const [y,m,d]=s.split("-").map(N
 const daysUntil = s => { if(!s) return null; const [y,m,d]=s.split("-").map(Number); const t=new Date(); t.setHours(0,0,0,0); return Math.round((new Date(y,m-1,d)-t)/86400000); };
 const CATS = ["交通費","宿泊費","会場費","教材・印刷費","飲食費","通信費","その他"];
 const PAY = ["立替（現金）","立替（個人カード）","法人カード","請求書払い"];
-const EXST = ["未精算","申請中","精算済"];
+const EXST = ["未申請","申請済"];
+// 以前の表記（未精算・申請中・精算済）も新しい表記に読み替える
+const ST = e => ({"未精算":"未申請","申請中":"申請済","精算済":"申請済"})[e&&e.status] || (e&&e.status) || "未申請";
 
 const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false };
 
@@ -397,7 +399,7 @@ function homeView(){
   const t=todayStr(), ym=t.slice(0,7);
   const active = state.clients.filter(c=>!progress(c).complete);
   const monthSessions = state.clients.reduce((n,c)=>n+(c.sessions||[]).filter(s=>s.date&&s.date.startsWith(ym)).length,0);
-  const unpaid = state.expenses.filter(e=>e.status!=="精算済").reduce((n,e)=>n+(Number(e.amount)||0),0);
+  const unpaid = state.expenses.filter(e=>ST(e)!=="申請済").reduce((n,e)=>n+(Number(e.amount)||0),0);
   const certs = state.certs.filter(k=>!k.voided).length;
   const items=[];
   state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(!s.done && s.date) items.push({c,s}); }));
@@ -410,7 +412,7 @@ function homeView(){
     <div class="kpis">
       <div class="kpi"><div class="l">進行中の研修先</div><div class="v">${active.length}<small>社</small></div></div>
       <div class="kpi"><div class="l">今月の研修</div><div class="v">${monthSessions}<small>回</small></div></div>
-      <div class="kpi"><div class="l">未精算の経費</div><div class="v">${yen(unpaid)}</div></div>
+      <div class="kpi"><div class="l">未申請の経費</div><div class="v">${yen(unpaid)}</div></div>
       <div class="kpi"><div class="l">修了書 発行済</div><div class="v">${certs}<small>件</small></div></div>
     </div>
     ${calSyncView()}
@@ -804,28 +806,28 @@ function clientDetail(c){
 
 function expensesExceptMonth(){
   const f=state.exFilter;
-  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.status||e.status===f.status));
+  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.status||ST(e)===f.status));
 }
 const monthLabel=m=>{ const [y,mm]=String(m).split("-"); return `${y}年${Number(mm)}月`; };
 function expenseMonths(){ return [...new Set(state.expenses.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse(); }
 function monthSummary(){
   const base=expensesExceptMonth(); const sum=a=>a.reduce((n,e)=>n+(Number(e.amount)||0),0);
   const ms=[...new Set(base.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse();
-  const rows=ms.map(m=>{ const l=base.filter(e=>(e.date||"").startsWith(m)); const un=l.filter(e=>e.status!=="精算済");
+  const rows=ms.map(m=>{ const l=base.filter(e=>(e.date||"").startsWith(m)); const un=l.filter(e=>ST(e)!=="申請済");
     return `<tr class="mrow" data-exmonth="${m}" tabindex="0">
       <td style="font-weight:600">${monthLabel(m)}</td>
       <td class="r num">${l.length}件</td>
       <td class="r num" style="font-weight:600">${yen(sum(l))}</td>
-      <td class="r num">${un.length?`<span class="pill warn">未精算 ${un.length}件</span> ${yen(sum(un))}`:'<span class="pill ok">すべて精算済</span>'}</td>
+      <td class="r num">${un.length?`<span class="pill warn">未申請 ${un.length}件</span> ${yen(sum(un))}`:'<span class="pill ok">すべて申請済</span>'}</td>
       <td class="r"><button class="btn small" data-exmonth="${m}">この月を見る</button></td>
     </tr>`; }).join("");
   return ms.length?`<div class="tablewrap"><table class="mtable">
-    <thead><tr><th>月</th><th class="r">件数</th><th class="r">合計</th><th class="r">未精算</th><th></th></tr></thead>
+    <thead><tr><th>月</th><th class="r">件数</th><th class="r">合計</th><th class="r">未申請</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>上のフォームから日付・区分・金額を入力して追加してください。</div>`;
 }
 function filteredExpenses(){
   const f=state.exFilter;
-  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.month||(e.date||"").startsWith(f.month))&&(!f.status||e.status===f.status))
+  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.month||(e.date||"").startsWith(f.month))&&(!f.status||ST(e)===f.status))
     .sort((a,b)=>(b.date||"").localeCompare(a.date||""));
 }
 function expenseForm(){
@@ -843,7 +845,7 @@ function expenseForm(){
       <label class="f">金額（税込・円）<input type="number" id="ex-amount" name="amount" min="0" step="1" inputmode="numeric" value="${esc(e.amount)}" required></label>
       <label class="f">支払方法<select id="ex-pay" name="payMethod">${PAY.map(x=>`<option ${e.payMethod===x?"selected":""}>${x}</option>`).join("")}</select></label>
       <label class="f">領収書<select id="ex-receipt" name="receipt"><option value="あり" ${e.receipt!=="なし"?"selected":""}>あり</option><option value="なし" ${e.receipt==="なし"?"selected":""}>なし</option></select></label>
-      <label class="f">精算状況<select id="ex-status" name="status">${EXST.map(x=>`<option ${(e.status||"未精算")===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      <label class="f">申請状況<select id="ex-status" name="status">${EXST.map(x=>`<option ${ST(e)===x?"selected":""}>${x}</option>`).join("")}</select></label>
       <label class="f">先方へ請求<select id="ex-bill" name="billable"><option value="する" ${e.billable==="する"?"selected":""}>する</option><option value="しない" ${e.billable!=="する"?"selected":""}>しない</option></select></label>
     </div>
     <label class="f">メモ<input id="ex-memo" name="memo" value="${esc(e.memo)}"></label>
@@ -857,7 +859,7 @@ function expensesView(){
   const months=expenseMonths();
   if(f.month && !months.includes(f.month)) f.month="";
   const picked=!!f.month;
-  const unsettled=picked?list.filter(e=>e.status!=="精算済"):[];
+  const unsettled=picked?list.filter(e=>ST(e)!=="申請済"):[];
   const mi=months.indexOf(f.month), older=picked?months[mi+1]:null, newer=picked&&mi>0?months[mi-1]:null;
   return `<div class="stack">
     ${expenseForm()}
@@ -866,13 +868,13 @@ function expensesView(){
         <div class="row">
           <button class="btn small" data-act="csv" ${picked&&list.length?"":"disabled"}>CSVで保存</button>
           <button class="btn small" data-act="copy" ${picked&&list.length?"":"disabled"}>表をコピー</button>
-          <button class="btn small w" data-act="settle" ${unsettled.length?"":"disabled"}>表示中を精算済にする（${unsettled.length}件）</button>
+          <button class="btn small w" data-act="settle" ${unsettled.length?"":"disabled"}>表示中を申請済にする（${unsettled.length}件）</button>
         </div>
       </div>
       <div class="grid g3">
         <label class="f">研修先<select id="fx-client" data-fx="client"><option value="">すべて</option>${clientOptions(f.client)}</select></label>
         <label class="f">月<select id="fx-month" data-fx="month"><option value="">月ごとの一覧</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${monthLabel(m)}</option>`).join("")}</select></label>
-        <label class="f">精算状況<select id="fx-status" data-fx="status"><option value="">すべて</option>${EXST.map(x=>`<option ${f.status===x?"selected":""}>${x}</option>`).join("")}</select></label>
+        <label class="f">申請状況<select id="fx-status" data-fx="status"><option value="">すべて</option>${EXST.map(x=>`<option ${f.status===x?"selected":""}>${x}</option>`).join("")}</select></label>
       </div>
       ${!picked?`<p class="note" style="margin:0">月を選ぶと、その月の経費が表示されます。</p>${monthSummary()}`:`
       <div class="row between mnav">
@@ -900,9 +902,9 @@ function expensesView(){
           <td>${esc(e.payMethod)}</td>
           <td>${e.receipt==="なし"?'<span class="pill warn">なし</span>':'あり'}</td>
           <td>${e.billable==="する"?'<span class="pill ink">請求</span>':'—'}</td>
-          <td><span class="pill ${e.status==="精算済"?"ok":e.status==="申請中"?"ink":"warn"}">${esc(e.status||"未精算")}</span></td>
+          <td><span class="pill ${ST(e)==="申請済"?"ok":"warn"}">${esc(ST(e))}</span></td>
           <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`}</td>
-        </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>研修先や精算状況の条件を変えてみてください。</div>`}`}
+        </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>研修先や申請状況の条件を変えてみてください。</div>`}`}
     </section>
   </div>`;
 }
@@ -1160,14 +1162,14 @@ document.addEventListener("click", async ev=>{
   if(t.dataset.void){ state.confirm={type:"cert",id:t.dataset.void}; render(); return; }
   if(t.dataset.voidYes){ const id=t.dataset.voidYes; state.confirm=null; await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).update({voided:true, voidedAt:new Date().toISOString()})); toast("修了書を取り消しました"); return; }
   if(act==="settle"){
-    const targets=filteredExpenses().filter(e=>e.status!=="精算済");
-    for(const e of targets){ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update({status:"精算済", settledAt:todayStr()})); }
-    toast(`${targets.length}件を精算済にしました`); return;
+    const targets=filteredExpenses().filter(e=>ST(e)!=="申請済");
+    for(const e of targets){ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update({status:"申請済", settledAt:todayStr()})); }
+    toast(`${targets.length}件を申請済にしました`); return;
   }
   if(act==="csv"||act==="copy"){
     const list=filteredExpenses();
-    const head=["日付","研修先","回","区分","内容・経路","支払先","金額","支払方法","領収書","先方請求","精算状況","メモ"];
-    const rows=list.map(e=>[e.date,e.clientId?clientName(e.clientId):"共通",e.sessionNo?`第${e.sessionNo}回`:"",e.category,e.description,e.payee,e.amount,e.payMethod,e.receipt,e.billable,e.status,e.memo]);
+    const head=["日付","研修先","回","区分","内容・経路","支払先","金額","支払方法","領収書","先方請求","申請状況","メモ"];
+    const rows=list.map(e=>[e.date,e.clientId?clientName(e.clientId):"共通",e.sessionNo?`第${e.sessionNo}回`:"",e.category,e.description,e.payee,e.amount,e.payMethod,e.receipt,e.billable,ST(e),e.memo]);
     if(act==="copy"){
       const tsv=[head,...rows].map(r=>r.map(v=>String(v??"").replace(/[\t\n]/g," ")).join("\t")).join("\n");
       try{ await navigator.clipboard.writeText(tsv); toast("コピーしました。Excelやスプレッドシートに貼り付けできます"); }catch{ toast("コピーできませんでした。CSVで保存をお使いください"); }
