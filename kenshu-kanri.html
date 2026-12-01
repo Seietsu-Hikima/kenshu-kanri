@@ -74,6 +74,11 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .seg-b.on.s-ap{background:var(--ink);color:#fff}
 .seg-b.on.s-ok{background:var(--ok);color:#fff}
 .seg-b:disabled{cursor:default;opacity:.6}
+.pt-new{display:flex;flex-direction:column;gap:6px}
+.pt-head,.pt-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 150px 34px;gap:8px;align-items:center}
+.pt-head{font-size:12px;color:var(--muted);font-weight:500}
+.pt-row .pt-x{padding:4px 0;justify-content:center}
+@media (max-width:640px){.pt-head{display:none}.pt-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:8px;border:1px solid var(--line);border-radius:var(--r)}.pt-row .pt-x{grid-column:2;justify-self:end;width:34px}}
 .seg-mode .seg-b{display:inline-flex;align-items:center;gap:4px}
 .seg-mode .seg-b.on{cursor:pointer}
 .seg-b.s-f2f:not(.on):hover,.seg-b.s-f2f:not(.on):focus-visible{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
@@ -391,6 +396,18 @@ function modeSwitch(s,i){
   return `<div class="seg seg-mode" role="group" aria-label="形式">${b("対面")}${b("オンライン")}</div>`;
 }
 
+/* ---------- 受講者の追加欄・証明書番号 ---------- */
+function ptDraft(c){ if(!state.ptDraft||state.ptDraft.cid!==c.id) state.ptDraft={cid:c.id, rows:[{}]}; return state.ptDraft.rows; }
+// 使われている証明書番号と重なるものを返す（取消済みも含めて重複させない）
+function dupNumber(nums, exceptCertId, exceptPerson){
+  const used=new Set(state.certs.filter(k=>k.id!==exceptCertId).map(k=>String(k.number||"")));
+  state.clients.forEach(c=>(c.participants||[]).forEach(p=>{ if(p!==exceptPerson && p.certNo && !certOfPerson(c,p)) used.add(String(p.certNo)); }));
+  const seen=new Set();
+  for(const n of nums){ if(used.has(n)||seen.has(n)) return n; seen.add(n); }
+  return "";
+}
+document.addEventListener("input", ev=>{ const el=ev.target; if(!el.dataset||!el.dataset.pd) return; const c=state.clients.find(x=>x.id===state.selected); if(!c) return; const r=ptDraft(c)[Number(el.dataset.pj)]; if(r) r[el.dataset.pd]=el.value; });
+
 /* ---------- certificate auto-issue ---------- */
 let issuing=false;
 // people を渡すと手動発行（全回完了前でも可）。渡さなければ全回完了時の自動発行
@@ -409,9 +426,10 @@ async function maybeIssue(c, people){
     const lastDate = (c.sessions||[]).map(s=>s.date).filter(Boolean).sort().pop() || todayStr();
     const nums=[];
     for(const person of pend){
-      seq++;
+      const manualNo=String(person.certNo||"").trim() && !dupNumber([String(person.certNo).trim()], null, person) ? String(person.certNo).trim() : "";
+      if(!manualNo) seq++;
       const id = "cert-"+uid();
-      const doc = { clientId:c.id, clientName:c.name, program:c.program||"", trainer:c.trainer||"", totalSessions:p.total, completedOn:lastDate, issuedAt:new Date().toISOString(), number:`${head}${String(seq).padStart(3,"0")}`,
+      const doc = { clientId:c.id, clientName:c.name, program:c.program||"", trainer:c.trainer||"", totalSessions:p.total, completedOn:lastDate, issuedAt:new Date().toISOString(), number: manualNo || `${head}${String(seq).padStart(3,"0")}`, certDate: person.certDate||"",
         participantId: person.id, recipientName: person.name.trim(), recipientDept: (person.dept||"").trim(), voided:false };
       state.certs.push({id,...doc});
       await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).set(doc));
@@ -820,21 +838,33 @@ function clientDetail(c){
     <div class="stack" style="gap:10px">
       <div class="row between"><h3>受講者（${ps.length}名）</h3><span class="note">ここに登録した氏名が、修了書の宛名になります</span></div>
       ${ps.length?`<div class="tablewrap"><table>
-        <thead><tr><th>No.</th><th>氏名</th><th>部署・役職</th><th>修了書</th><th></th></tr></thead>
+        <thead><tr><th>No.</th><th>氏名</th><th>部署・役職</th><th>証明書番号（右上）</th><th>証明書の日付（左下）</th><th>修了書</th><th></th></tr></thead>
         <tbody>${ps.map((q,i)=>{ const k=certOfPerson(c,q); return `<tr>
           <td class="num">${i+1}</td>
-          <td><input id="pt-name-${i}" data-pf="name" data-pi="${i}" value="${esc(q.name)}" style="width:170px"></td>
-          <td><input id="pt-dept-${i}" data-pf="dept" data-pi="${i}" value="${esc(q.dept)}" placeholder="任意" style="width:170px"></td>
+          <td><input id="pt-name-${i}" data-pf="name" data-pi="${i}" value="${esc(q.name)}" style="width:150px"></td>
+          <td><input id="pt-dept-${i}" data-pf="dept" data-pi="${i}" value="${esc(q.dept)}" placeholder="任意" style="width:140px"></td>
+          <td>${k?`<input id="pt-no-${i}" data-kf="number" data-kid="${esc(k.id)}" value="${esc(k.number)}" style="width:150px">`
+                 :`<input id="pt-no-${i}" data-pf="certNo" data-pi="${i}" value="${esc(q.certNo)}" placeholder="空欄なら自動" style="width:150px">`}</td>
+          <td>${k?`<input type="date" id="pt-date-${i}" data-kf="certDate" data-kid="${esc(k.id)}" value="${esc(k.certDate||(k.issuedAt||"").slice(0,10))}" style="width:150px">`
+                 :`<input type="date" id="pt-date-${i}" data-pf="certDate" data-pi="${i}" value="${esc(q.certDate)}" title="空欄なら発行した日" style="width:150px">`}</td>
           <td>${k?`<button class="btn small" data-certview="${esc(k.id)}">No.${esc(k.number)} を表示</button>`
             : !(q.name&&q.name.trim()) ? '<span class="muted">氏名を入れると発行できます</span>'
             : state.confirm&&state.confirm.type==="ptissue"&&state.confirm.id===c.id+":"+i ? `<span class="note">まだ全回完了していません。</span> <button class="btn small primary w" data-ptissue-yes="${i}">発行する</button> <button class="btn small" data-act="cancel">やめる</button>`
             : `${p.complete?'<span class="pill warn">未発行</span> ':""}<button class="btn small primary w" data-ptissue="${i}">発行</button>`}</td>
           <td><button class="btn small danger w" data-ptdel="${i}">削除</button></td>
         </tr>`; }).join("")}</tbody></table></div>`:`<div class="empty" style="padding:16px"><b>受講者が未登録です</b>修了書は氏名が入っている受講者にだけ発行します。全回完了すると自動で発行され、各受講者の「発行」ボタンからいつでも手動で発行できます。</div>`}
-      <label class="f">受講者を追加（1行に1名。「氏名,部署」のように書くと部署も入ります）
-        <textarea id="pt-add" placeholder="山田 太郎,営業部&#10;佐藤 花子,総務部&#10;鈴木 一郎"></textarea></label>
-      <div class="row"><button class="btn small primary w" data-act="pt-add">受講者を追加</button>
-        <span class="note">修了書は発行時の氏名で記録されます。発行後に氏名を直した場合は、修了書タブで取り消してから発行し直してください。</span></div>
+      <div class="pt-new">
+        <div class="pt-head"><span>氏名（必須）</span><span>部署・役職</span><span>証明書番号（右上）</span><span>証明書の日付（左下）</span><span></span></div>
+        ${ptDraft(c).map((d,j)=>`<div class="pt-row">
+          <input id="pd-name-${j}" data-pd="name" data-pj="${j}" value="${esc(d.name)}" placeholder="例：山田 太郎" aria-label="氏名">
+          <input data-pd="dept" data-pj="${j}" value="${esc(d.dept)}" placeholder="任意" aria-label="部署・役職">
+          <input data-pd="certNo" data-pj="${j}" value="${esc(d.certNo)}" placeholder="空欄なら自動" aria-label="証明書番号">
+          <input type="date" data-pd="certDate" data-pj="${j}" value="${esc(d.certDate)}" title="空欄なら発行した日" aria-label="証明書の日付">
+          <button class="btn small w pt-x" data-pdel="${j}" title="この行を消す" aria-label="この行を消す" ${ptDraft(c).length<2?"disabled":""}>×</button>
+        </div>`).join("")}
+      </div>
+      <div class="row"><button class="btn small w" data-act="pt-more">＋ さらに追加</button><button class="btn small primary w" data-act="pt-add">受講者を登録</button>
+        <span class="note">証明書番号が空欄なら「頭文字-年-連番」で自動、日付が空欄なら発行した日が入ります。発行後も上の表で番号・日付を直せます。</span></div>
     </div>
 
     <div>
@@ -1132,7 +1162,7 @@ function certData(k){
     program:c.program||k.program||"",
     dates: dated.length?`${jpDateList(dated)}（全${total}回）`:"",
     time:[timeText, clientFormat(c)].filter(Boolean).join("／"),
-    issued:fmtDateJP((k.issuedAt||"").slice(0,10)),
+    issued:fmtDateJP(k.certDate||(k.issuedAt||"").slice(0,10)),
     issuerCo:s.company||"", issuerSchool:s.school||"", issuerRep:[s.repTitle,s.repName].filter(Boolean).join("　"),
     seal:s.sealAssetId?"/_blob/"+s.sealAssetId:"",
     missing:{ dates: done.length-dated.length, time: !timeText, program: !(c.program||k.program), issuer: !s.company, name: !k.recipientName }
@@ -1249,7 +1279,7 @@ function certsView(){
           <td style="font-weight:600">${esc(k.recipientName||k.recipients)||'<span class="muted" style="font-weight:400">（企業宛）</span>'}${k.recipientDept?`<div class="note" style="font-weight:400">${esc(k.recipientDept)}</div>`:""}</td><td>${esc(k.clientName)}</td><td>${esc(k.program)}</td>
           <td class="r num">全${esc(k.totalSessions)}回</td>
           <td class="num">${fmtDate(k.completedOn)}</td>
-          <td class="num">${fmtDate((k.issuedAt||"").slice(0,10))}</td>
+          <td class="num">${fmtDate(k.certDate||(k.issuedAt||"").slice(0,10))}</td>
           <td>${k.voided?'<span class="pill">取消</span>':'<span class="pill seal">発行済</span>'}</td>
           <td>${state.confirm&&state.confirm.type==="cert"&&state.confirm.id===k.id?`<button class="btn small danger w" data-void-yes="${esc(k.id)}">取り消す</button> <button class="btn small" data-act="cancel">やめる</button>`
             : state.confirm&&state.confirm.type==="certdel"&&state.confirm.id===k.id?`<span class="note">記録ごと消えます。</span> <button class="btn small danger w" data-certdel-yes="${esc(k.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`
@@ -1344,12 +1374,17 @@ document.addEventListener("click", async ev=>{
   if(act==="del-client-yes"&&c){ state.confirm=null; await write("clients/"+c.id, ()=>state.db.doc("clients/"+c.id).delete()); state.selected=null; toast("研修先を削除しました"); return; }
   if(act==="issue"&&c){ await maybeIssue(c); return; }
   if(act==="addr-use"&&c){ c.address=t.dataset.addr||""; render(); await saveClient(c); toast("住所を登録しました"); return; }
+  if(act==="pt-more"&&c){ const rows=ptDraft(c); rows.push({}); render(); $("#pd-name-"+(rows.length-1))?.focus(); return; }
+  if(t.dataset.pdel!==undefined&&c){ const rows=ptDraft(c); rows.splice(Number(t.dataset.pdel),1); if(!rows.length) rows.push({}); render(); return; }
   if(act==="pt-add"&&c){
-    const ta=$("#pt-add"); const lines=(ta?ta.value:"").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-    if(!lines.length){ toast("氏名を1行に1名ずつ入力してください"); ta&&ta.focus(); return; }
-    c.participants=[...(c.participants||[]), ...lines.map(l=>{ const [name,...rest]=l.split(/[,，、\t]/); return {id:"p-"+uid(), name:(name||"").trim(), dept:rest.join(" ").trim()}; }).filter(q=>q.name)];
-    if(ta) ta.value="";
-    render(); await saveClient(c); toast(`受講者を${lines.length}名追加しました`); return;
+    const rows=ptDraft(c).map(d=>({name:(d.name||"").trim(), dept:(d.dept||"").trim(), certNo:(d.certNo||"").trim(), certDate:d.certDate||""}));
+    const add=rows.filter(d=>d.name);
+    if(!add.length){ toast("氏名を入力してください"); $("#pd-name-0")?.focus(); return; }
+    if(rows.some(d=>!d.name&&(d.dept||d.certNo||d.certDate))){ toast("氏名が空の行があります。氏名を入れるか、×で行を消してください"); return; }
+    const dup=dupNumber(add.map(d=>d.certNo).filter(Boolean)); if(dup){ toast(`証明書番号「${dup}」はすでに使われています`); return; }
+    c.participants=[...(c.participants||[]), ...add.map(d=>({id:"p-"+uid(), ...d}))];
+    state.ptDraft={cid:c.id, rows:[{}]};
+    render(); await saveClient(c); toast(`受講者を${add.length}名登録しました`); return;
   }
   if(t.dataset.smode!==undefined&&c){
     if(state.readonly) return; const s=(c.sessions||[])[Number(t.dataset.smode)]; const to=t.dataset.to; if(!s||!MODES.includes(to)) return;
@@ -1434,7 +1469,17 @@ document.addEventListener("change", async ev=>{
     }
     c[k]=el.value; render(); await saveClient(c); return;
   }
-  if(el.dataset.pf){ const q=(c.participants||[])[Number(el.dataset.pi)]; if(!q) return; q[el.dataset.pf]=el.value; render(); await saveClient(c); return; }
+  if(el.dataset.pd) return; // 追加欄の下書き（input で保持）
+  if(el.dataset.kf){
+    const k=state.certs.find(x=>x.id===el.dataset.kid); if(!k) return; const f=el.dataset.kf; const v=f==="number"?el.value.trim():el.value;
+    if(f==="number"){ if(!v){ toast("証明書番号は空にできません"); render(); return; } const dup=dupNumber([v], k.id); if(dup){ toast(`証明書番号「${dup}」はすでに使われています`); render(); return; } }
+    k[f]=v; render(); await write("certificates/"+k.id, ()=>state.db.doc("certificates/"+k.id).update({[f]:v}));
+    toast(f==="number"?"証明書番号を変更しました":"証明書の日付を変更しました"); return;
+  }
+  if(el.dataset.pf){ const q=(c.participants||[])[Number(el.dataset.pi)]; if(!q) return;
+    const v=el.dataset.pf==="certNo"?el.value.trim():el.value;
+    if(el.dataset.pf==="certNo"&&v){ const dup=dupNumber([v], null, q); if(dup){ toast(`証明書番号「${dup}」はすでに使われています`); render(); return; } }
+    q[el.dataset.pf]=v; render(); await saveClient(c); return; }
   if(el.dataset.sf){ const s=c.sessions[Number(el.dataset.i)]; s[el.dataset.sf]=el.value;
     if((el.dataset.sf==="place"||el.dataset.sf==="memo") && !s.mode){ const md=modeFromText(el.value); if(md) s.mode=md; }
     render(); await saveClient(c); return; }
