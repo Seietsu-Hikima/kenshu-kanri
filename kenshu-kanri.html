@@ -49,6 +49,34 @@ h3{font-size:15px}
 .nav-item[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
 .side .foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
 .foot-note{padding:0 4px}
+.bc-edit{display:flex;gap:18px;align-items:flex-start}
+.bc-pic{width:220px;flex:none;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.bc-pic img{width:100%;border:1px solid var(--line);border-radius:6px;background:#fff}
+.bc-pic>.muted{width:100%;aspect-ratio:91/55;display:grid;place-items:center;border:1px dashed var(--line);border-radius:6px;font-size:12px}
+@media (max-width:700px){.bc-edit{flex-direction:column}.bc-pic{width:100%;max-width:320px}}
+.bc-dup{border-left:5px solid var(--warn);background:var(--warn-soft);padding:12px 14px;border-radius:var(--r);display:flex;flex-direction:column;gap:8px;font-size:13px}
+.bc-dup>b{color:var(--warn)}
+.bc-pair{border-top:1px solid var(--line);padding-top:8px}
+.bc-chk{display:inline-flex;align-items:center;gap:5px;font-size:13px;cursor:pointer}
+.bc-chk input{width:auto}
+.bc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.bc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;min-width:0}
+.bc-top{display:flex;gap:12px;align-items:flex-start}
+.bc-thumb{flex:none;width:92px}
+.bc-thumb img{width:92px;height:56px;object-fit:cover;border:1px solid var(--line);border-radius:4px;background:#fff;display:block}
+.bc-name{font-size:16px;font-weight:700}
+.bc-co{font-size:13px;font-weight:600;color:var(--ink-strong)}
+.bc-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:0;font-size:13px}
+.bc-dl dt{color:var(--muted);font-size:12px}
+.bc-dl dd{margin:0;overflow-wrap:anywhere}
+.bc-dl a{color:var(--ink)}
+.bc-memo{margin:0;font-size:12px;white-space:pre-wrap;background:var(--surface-2);border-radius:6px;padding:6px 8px}
+.bc-hist{font-size:12px;color:var(--muted)}
+.bc-hist summary{cursor:pointer}
+.bc-hist div{padding:2px 0 0 12px}
+.bc-foot{margin-top:auto;padding-top:4px}
+.bc-cl{border:0;cursor:pointer;font:inherit;font-size:11px;font-weight:700}
+.bc-cl:hover{text-decoration:underline}
 .ocr-drop{width:100%;display:flex;align-items:center;gap:14px;text-align:left;border:1.5px dashed var(--line);background:var(--surface-2);border-radius:var(--r);padding:14px 16px;cursor:pointer;color:var(--fg);font:inherit;transition:border-color .12s,background .12s}
 .ocr-drop:hover,.ocr-drop:focus-visible,.ocr-drop.drag{border-color:var(--ink);background:var(--ink-soft)}
 .ocr-drop:disabled{cursor:progress;opacity:.7}
@@ -306,6 +334,8 @@ a.btn{text-decoration:none}
         <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>研修先</button>
       <button class="nav-item" data-view="certs" aria-selected="false">
         <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/><path d="M9 9l2 2 4-4"/></svg>修了書</button>
+      <button class="nav-item" data-view="cards" aria-selected="false">
+        <svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="11" r="2.2"/><path d="M5.2 16c.6-1.6 1.8-2.4 3.3-2.4s2.7.8 3.3 2.4M14 10h5M14 13h4"/></svg>名刺</button>
       <div class="sec">お金</div>
       <button class="nav-item" data-view="expenses" aria-selected="false">
         <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>経費精算</button>
@@ -349,7 +379,7 @@ const EXST = ["未申請","申請済","承認"];
 // 以前の表記（未精算・申請中・精算済）も新しい表記に読み替える
 const ST = e => ({"未精算":"未申請","申請中":"申請済","精算済":"申請済"})[e&&e.status] || (e&&e.status) || "未申請";
 
-const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false };
+const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false, cards:[], cardQ:{q:"",client:""}, cardDraft:null, cardOcr:{}, cardFileQ:[], cardTotal:0 };
 
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2400); }
 function setStatus(msg, kind){ const s=$("#status"); if(!msg){s.hidden=true;return;} s.className="banner"+(kind?" "+kind:""); s.textContent=msg; s.hidden=false; }
@@ -442,9 +472,9 @@ async function maybeIssue(c, people){
 /* ---------- views ---------- */
 function render(){
   document.querySelectorAll(".side [data-view]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.view===state.view)));
-  const TT={home:"ホーム",clients:"研修先",expenses:"経費精算",certs:"修了書",settings:"設定"};
+  const TT={home:"ホーム",clients:"研修先",expenses:"経費精算",certs:"修了書",cards:"名刺",settings:"設定"};
   const sc=state.view==="clients"&&state.clients.find(c=>c.id===state.selected);
-  $("#pageTitle").textContent = state.view==="settings"?"設定":state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="clients"?"研修先を管理する":"ホーム";
+  $("#pageTitle").textContent = state.view==="settings"?"設定":state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="cards"?"名刺を管理する":state.view==="clients"?"研修先を管理する":"ホーム";
   const cr=$("#crumb"); cr.textContent=TT[state.view]; cr.parentElement.querySelectorAll(".x").forEach(n=>n.remove());
   if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
   $("#todayLabel").textContent = fmtDate(todayStr());
@@ -463,6 +493,7 @@ function renderInner(v){
   if(state.view==="expenses") v.innerHTML = expensesView();
   if(state.view==="certs") v.innerHTML = certsView();
   if(state.view==="settings") v.innerHTML = settingsView();
+  if(state.view==="cards") v.innerHTML = cardsView();
   document.querySelectorAll("#view input, #view select, #view textarea, #view button.w").forEach(el=>{ if(state.readonly) el.disabled=true; });
 }
 
@@ -1040,7 +1071,7 @@ function ocrZone(){
 }
 document.addEventListener("dragover", ev=>{ const z=ev.target.closest&&ev.target.closest(".ocr-drop"); if(!z) return; ev.preventDefault(); z.classList.add("drag"); });
 document.addEventListener("dragleave", ev=>{ const z=ev.target.closest&&ev.target.closest(".ocr-drop"); if(z) z.classList.remove("drag"); });
-document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.closest(".ocr-drop"); if(!z) return; ev.preventDefault(); z.classList.remove("drag"); const f=ev.dataTransfer&&ev.dataTransfer.files[0]; if(f) ocrRun(f); });
+document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.closest(".ocr-drop:not(.card-drop)"); if(!z) return; ev.preventDefault(); z.classList.remove("drag"); const f=ev.dataTransfer&&ev.dataTransfer.files[0]; if(f) ocrRun(f); });
 document.addEventListener("paste", ev=>{ if(state.view!=="expenses"||!state.sample) return; const a=document.activeElement; if(a&&/INPUT|TEXTAREA/.test(a.tagName)) return; const f=ev.clipboardData&&ev.clipboardData.files[0]; if(f){ ev.preventDefault(); ocrRun(f); } });
 document.addEventListener("change", ev=>{ if(ev.target.id!=="ocr-file") return; const f=ev.target.files[0]; ev.target.value=""; if(f) ocrRun(f); });
 
@@ -1506,6 +1537,292 @@ document.addEventListener("submit", async ev=>{
   toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
 });
 
+/* ---------- 名刺 ---------- */
+const BC_FIELDS=[["name","氏名","例：山田 太郎"],["kana","ふりがな","例：やまだ たろう"],["company","会社名","例：株式会社〇〇"],["dept","部署",""],["title","役職",""],["tel","電話",""],["mobile","携帯",""],["email","メール",""],["address","住所",""],["url","Webサイト",""]];
+const BC_KEYS=BC_FIELDS.map(f=>f[0]);
+const bcNameKey=s=>String(s||"").replace(/[\s　]/g,"");
+const bcDigits=s=>String(s||"").replace(/[^\d]/g,"");
+const bcAsset=id=>/^[0-9a-f]{32}$/.test(String(id||""))?"/_blob/"+id:"";
+function bcClientGuess(company){
+  const n=normName(company); if(n.length<2) return "";
+  const hit=state.clients.filter(c=>{ const m=normName(c.name); return m.length>=2 && (m===n || m.includes(n) || n.includes(m)); });
+  return hit.length===1?hit[0].id:"";
+}
+// 同じ人かもしれない名刺（氏名・メール・携帯のどれかが一致し、「別の人」と決めていないもの）
+function bcSame(a,b){
+  if(!a||!b||a.id===b.id) return false;
+  if((a.notSame||[]).includes(b.id)||(b.notSame||[]).includes(a.id)) return false;
+  const n1=bcNameKey(a.name), n2=bcNameKey(b.name);
+  if(n1&&n1===n2) return true;
+  if(a.email&&b.email&&String(a.email).toLowerCase()===String(b.email).toLowerCase()) return true;
+  const m1=bcDigits(a.mobile), m2=bcDigits(b.mobile); if(m1.length>=10&&m1===m2) return true;
+  return false;
+}
+function bcDupPairs(){
+  const out=[]; const cs=state.cards;
+  for(let i=0;i<cs.length;i++) for(let j=i+1;j<cs.length;j++) if(bcSame(cs[i],cs[j])) out.push([cs[i],cs[j]]);
+  return out;
+}
+function bcFiltered(){
+  const q=String(state.cardQ.q||"").trim().toLowerCase(), qd=bcDigits(q), cl=state.cardQ.client;
+  return state.cards.filter(k=>{
+    if(cl==="__none"&&k.clientId) return false;
+    if(cl&&cl!=="__none"&&k.clientId!==cl) return false;
+    if(!q) return true;
+    const txt=[k.name,k.kana,k.company,k.dept,k.title,k.email,k.tel,k.mobile].map(v=>String(v||"").toLowerCase()).join(" ");
+    if(txt.includes(q)||txt.replace(/[\s　]/g,"").includes(q.replace(/[\s　]/g,""))) return true;
+    return qd.length>=3 && (bcDigits(k.tel).includes(qd)||bcDigits(k.mobile).includes(qd));
+  }).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+}
+
+/* 画像の読み込み・縮小 */
+async function bcShrink(file){
+  const bmp=await createImageBitmap(file); const s=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+  const cv=document.createElement("canvas"); cv.width=Math.round(bmp.width*s); cv.height=Math.round(bmp.height*s);
+  const ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height); ctx.drawImage(bmp,0,0,cv.width,cv.height);
+  const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.85));
+  return {blob, data:cv.toDataURL("image/jpeg",0.85)};
+}
+function bcPrompt(){
+  return `この画像は名刺です。書かれている内容を読み取り、次の形のJSONだけで答えてください。
+
+{"name":"氏名","kana":"ふりがな","company":"会社名","dept":"部署","title":"役職","tel":"電話","mobile":"携帯","email":"メール","address":"住所","url":"Webサイト","note":""}
+
+決まり:
+- 書かれていない項目、読み取れない項目は null。推測で埋めない。
+- name は姓と名の間に半角スペースを1つ。
+- kana は名刺にふりがな（ひらがな・カタカナ・ローマ字）が書かれているときだけ。なければ null。
+- company は「株式会社」なども含めた会社名。
+- tel は固定電話（代表・直通）、mobile は携帯電話（070・080・090で始まる番号）。複数あれば主なもの1つ。
+- address は郵便番号から。
+- 名刺が複数写っていたら、一番大きく写っている1枚だけ。
+- note には読み取りに自信がない点を日本語1文で（なければ空文字）。`;
+}
+function bcNormalize(x){
+  if(!x||typeof x!=="object") return null;
+  const o={};
+  BC_KEYS.forEach(k=>{ const v=x[k]; if(v==null) return; const s=String(v).trim().slice(0,160); if(s&&s!=="null") o[k]=s; });
+  if(o.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email)) delete o.email;
+  return Object.keys(o).length?o:null;
+}
+let bcCtl=null;
+async function bcFiles(files){
+  if(state.readonly) return;
+  const imgs=[...files].filter(f=>/^image\//.test(f.type));
+  if(!imgs.length){ toast("名刺の画像（JPG・PNG など）を選んでください"); return; }
+  const d=state.cardDraft;
+  if(d&&d.id){ // 登録済みの名刺の編集中：画像だけ差し替え
+    try{ d._img=await bcShrink(imgs[0]); render(); toast("画像を差し替えました。「変更を保存」で保存されます"); }catch{ toast("この画像は読み込めませんでした"); }
+    return;
+  }
+  if(state.cardOcr&&state.cardOcr.busy){ toast("読み取り中です。終わってからもう一度お試しください"); return; }
+  state.cardFileQ=imgs.slice(1); state.cardTotal=imgs.length;
+  await bcRead(imgs[0]);
+}
+async function bcRead(file){
+  const pos=state.cardTotal>1?`（${state.cardTotal}枚中${state.cardTotal-state.cardFileQ.length}枚目）`:"";
+  let img;
+  try{ img=await bcShrink(file); }catch{ state.cardOcr={kind:"err",msg:"この画像は読み込めませんでした。JPG・PNG で保存し直してお試しください。"}; render(); return; }
+  state.cardDraft={_img:img, clientId:undefined};
+  if(!state.sample){ state.cardOcr={kind:"ok",filled:[],msg:`画像を付けました${pos}。内容を入力して「名刺を登録」を押してください。`}; render(); return; }
+  state.cardOcr={kind:"busy",busy:true,msg:`名刺を読み取っています${pos}…`}; render();
+  bcCtl=new AbortController();
+  try{
+    const res=await state.sample.json(bcPrompt(),{images:[img.blob], signal:bcCtl.signal});
+    const x=bcNormalize(Array.isArray(res)?res[0]:res);
+    if(!x){ state.cardOcr={kind:"err",msg:`文字を読み取れませんでした${pos}。手で入力してください。`}; render(); return; }
+    Object.assign(state.cardDraft,x);
+    const g=bcClientGuess(x.company); if(g) state.cardDraft.clientId=g;
+    const note=res&&typeof res.note==="string"?res.note.trim():"";
+    state.cardOcr={kind:"ok",filled:Object.keys(x).concat(g?["clientId"]:[]),msg:`読み取りました${pos}。色の付いた欄を確認・修正して「名刺を登録」を押してください。`+(note?` 確認してほしい点：${note}`:"")};
+    render(); $("#bcForm")?.scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){
+    if(e&&e.code==="cancelled"){ state.cardOcr={kind:"ok",filled:[],msg:"読み取りを中止しました。手で入力できます。"}; render(); return; }
+    if(e&&["not_granted","sampling_disabled","not_declared","images_unavailable"].includes(e.code)) state.sample=null;
+    state.cardOcr={kind:"err",msg:(OCR_ERR[e&&e.code]||"うまく読み取れませんでした。")+" 画像は付いているので、手で入力して登録できます。"}; render();
+  }finally{ bcCtl=null; }
+}
+function bcClear(){ state.cardDraft=null; state.cardOcr={}; state.cardFileQ=[]; state.cardTotal=0; }
+
+/* 保存・まとめる */
+async function bcMerge(keepId, dropId){
+  const keep=state.cards.find(k=>k.id===keepId), drop=state.cards.find(k=>k.id===dropId); if(!keep||!drop) return;
+  const old={date:String(drop.createdAt||"").slice(0,10)}; ["company","dept","title","tel","mobile","email","address","url","imageId"].forEach(k=>{ if(drop[k]) old[k]=drop[k]; });
+  const body={...keep};
+  delete body.id;
+  BC_KEYS.concat(["clientId"]).forEach(k=>{ if(!body[k]&&drop[k]) body[k]=drop[k]; });
+  if(drop.memo&&drop.memo!==keep.memo) body.memo=[keep.memo,drop.memo].filter(Boolean).join("\n");
+  body.history=[old,...(drop.history||[]),...(keep.history||[])].slice(0,20);
+  body.notSame=[...new Set([...(keep.notSame||[]),...(drop.notSame||[])])].filter(x=>x!==keepId&&x!==dropId);
+  body.updatedAt=new Date().toISOString();
+  Object.assign(keep,body); state.cards=state.cards.filter(k=>k.id!==dropId); render();
+  await write("cards/"+keepId, ()=>state.db.doc("cards/"+keepId).set(body));
+  await write("cards/"+dropId, ()=>state.db.doc("cards/"+dropId).delete());
+}
+async function bcSave(){
+  const d=state.cardDraft; if(!d||state.readonly) return;
+  BC_KEYS.forEach(k=>{ if(typeof d[k]==="string") d[k]=d[k].trim(); });
+  if(!d.name&&!d.company){ toast("氏名か会社名を入力してください"); $("#bc-name")?.focus(); return; }
+  if(d.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)){ toast("メールアドレスの形を確認してください"); $("#bc-email")?.focus(); return; }
+  const btn=$("#bc-save"); if(btn) btn.disabled=true;
+  const prev=d.id?state.cards.find(k=>k.id===d.id):null;
+  let imageId=prev?prev.imageId||"":"";
+  if(d._img){
+    if(state.assets){ try{ const r=await state.assets.upload(d._img.blob); imageId=r.id; }catch(e){ console.error(e); toast("画像を保存できませんでした。内容だけ登録します"); } }
+  }
+  const id=d.id||("bc-"+uid());
+  const body={}; BC_KEYS.forEach(k=>body[k]=d[k]||"");
+  body.clientId=d.clientId||""; body.memo=(d.memo||"").trim(); body.imageId=imageId;
+  body.history=prev?prev.history||[]:[]; body.notSame=prev?prev.notSame||[]:[];
+  body.createdAt=prev?prev.createdAt:new Date().toISOString(); body.updatedAt=new Date().toISOString();
+  const mergeWith=!prev&&d._merge?d._merge:"";
+  try{
+    if(prev) Object.assign(prev,body); else state.cards.push({id,...body});
+    await write("cards/"+id, ()=>state.db.doc("cards/"+id).set(body));
+    if(prev&&prev.imageId&&prev.imageId!==imageId&&!(body.history||[]).some(h=>h.imageId===prev.imageId)&&state.assets){ try{ await state.assets.delete(prev.imageId); }catch{} }
+    if(mergeWith) await bcMerge(id, mergeWith);
+  }catch{ if(btn) btn.disabled=false; return; }
+  const who=body.name||body.company;
+  if(!prev && state.cardFileQ&&state.cardFileQ.length){ const next=state.cardFileQ.shift(); toast(`${who} さんの名刺を登録しました。次の名刺を読み取ります`); await bcRead(next); return; }
+  bcClear(); render();
+  toast(prev?"変更を保存しました":mergeWith?`${who} さんの名刺を登録し、前の名刺とまとめました`:`${who} さんの名刺を登録しました`);
+}
+
+/* 画面 */
+function bcZone(){
+  const o=state.cardOcr||{};
+  const icon=`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="11" r="2.2"/><path d="M5.2 16c.6-1.6 1.8-2.4 3.3-2.4s2.7.8 3.3 2.4M14 10h5M14 13h4"/></svg>`;
+  return `<div class="ocr">
+    <input type="file" id="bc-file" accept="image/*" multiple hidden>
+    <button type="button" class="ocr-drop card-drop" data-ca="pick" ${o.busy?"disabled":""}>${icon}
+      <span class="ocr-t"><b>名刺の画像から登録する</b><span>画像をここにドラッグ、クリックして選ぶ（スマホはカメラで撮影）、または画像を貼り付け（Ctrl+V）。${state.sample?"書かれている内容を読み取ってフォームに入れます。":"画像を付けて、内容は手で入力します。"}何枚かまとめて選ぶと、1枚ずつ確認しながら登録できます。</span></span></button>
+    ${o.msg?`<div class="ocr-msg ${o.kind}" role="status">${o.busy?'<span class="ocr-spin" aria-hidden="true"></span>':""}<span>${esc(o.msg)}</span>${o.busy?'<button type="button" class="btn small" data-ca="stop">中止</button>':""}</div>`:""}
+  </div>`;
+}
+function bcForm(){
+  const d=state.cardDraft; const o=state.cardOcr||{};
+  if(!d) return `<section class="panel stack"><div class="row between"><h2>名刺を登録する</h2><button type="button" class="btn small w" data-ca="manual">手で入力する</button></div>${bcZone()}</section>`;
+  const F=k=>(!d.id&&o.kind==="ok"&&(o.filled||[]).includes(k))?" filled":"";
+  const img=d._img?d._img.data:bcAsset(d.imageId);
+  const dups=state.cards.filter(k=>k.id!==d.id&&bcSame({...d,id:d.id||"__draft"},k)); state.bcDupKey=dups.map(k=>k.id).join(",");
+  const queued=!d.id&&state.cardFileQ&&state.cardFileQ.length?`<span class="note">あと${state.cardFileQ.length}枚</span>`:"";
+  return `<form class="panel stack" id="bcForm" autocomplete="off">
+    <div class="row between"><h2>${d.id?"名刺を編集":"名刺を登録する"}</h2><button type="button" class="btn small" data-ca="cancel">${d.id?"編集をやめる":"やめる"}</button></div>
+    ${d.id?"":bcZone()}
+    <div class="bc-edit">
+      <div class="bc-pic">${img?`<img src="${esc(img)}" alt="名刺の画像">`:`<span class="muted">画像なし</span>`}
+        <button type="button" class="btn small" data-ca="pick">${img?"画像を差し替え":"画像を付ける"}</button>${d.id?`<input type="file" id="bc-file" accept="image/*" hidden>`:""}</div>
+      <div class="grid g3" style="flex:1;min-width:0">
+        ${BC_FIELDS.map(([k,l,ph])=>`<label class="f${F(k)}"${k==="address"?' style="grid-column:span 2"':""}>${l}<input id="bc-${k}" data-cd="${k}" value="${esc(d[k])}" ${ph?`placeholder="${esc(ph)}"`:""} ${k==="email"?'type="email"':k==="tel"||k==="mobile"?'type="tel"':""}></label>`).join("")}
+        <label class="f${F("clientId")}">研修先<select id="bc-client" data-cd="clientId"><option value="">（なし）</option>${state.clients.map(c=>`<option value="${esc(c.id)}" ${d.clientId===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+        <label class="f" style="grid-column:1/-1">メモ<textarea id="bc-memo" data-cd="memo" rows="2" placeholder="例：次回の研修の相談あり">${esc(d.memo)}</textarea></label>
+      </div>
+    </div>
+    ${dups.length?`<div class="bc-dup" role="status"><b>同じ人かもしれない名刺があります</b>
+      ${dups.map(k=>`<div class="row" style="gap:6px">${esc(k.name||"（氏名なし）")}・${esc(k.company||"")}${k.title?" "+esc(k.title):""}<span class="note">（${esc(String(k.createdAt||"").slice(0,10))} 登録）</span>
+        ${d.id?"":`<label class="bc-chk"><input type="radio" name="bc-merge" data-cmerge="${esc(k.id)}" ${d._merge===k.id?"checked":""}> この名刺とまとめる</label>`}</div>`).join("")}
+      ${d.id?"":`<label class="bc-chk"><input type="radio" name="bc-merge" data-cmerge="" ${!d._merge?"checked":""}> まとめずに登録する</label>
+      <span class="note">まとめると、前の名刺の会社・役職などは「以前の名刺」として残ります。</span>`}</div>`:""}
+    <div class="row"><button type="button" class="btn primary w" id="bc-save" data-ca="save">${d.id?"変更を保存":"名刺を登録"}</button>${queued}</div>
+  </form>`;
+}
+function bcCard(k){
+  const img=bcAsset(k.imageId);
+  const tel=v=>{ const n=String(v||"").replace(/[^\d+]/g,""); return n?`<a href="tel:${n}">${esc(v)}</a>`:""; };
+  const mail=/^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(k.email||"")?`<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>`:esc(k.email||"");
+  const web=/^https?:\/\//i.test(k.url||"")?`<a href="${esc(k.url)}" target="_blank" rel="noopener">${esc(k.url)}</a>`:esc(k.url||"");
+  const confirm=state.confirm&&state.confirm.type==="bcdel"&&state.confirm.id===k.id;
+  return `<article class="bc">
+    <div class="bc-top">
+      ${img?`<a class="bc-thumb" href="${img}" target="_blank" rel="noopener" title="名刺の画像を開く"><img src="${img}" alt="${esc(k.name)}さんの名刺" loading="lazy"></a>`:""}
+      <div style="min-width:0;flex:1">
+        ${k.kana?`<div class="note">${esc(k.kana)}</div>`:""}
+        <div class="bc-name">${esc(k.name||"（氏名なし）")}</div>
+        <div class="bc-co">${esc(k.company)}</div>
+        ${k.dept||k.title?`<div class="note">${esc([k.dept,k.title].filter(Boolean).join("　"))}</div>`:""}
+      </div>
+    </div>
+    <dl class="bc-dl">
+      ${k.tel?`<dt>電話</dt><dd>${tel(k.tel)}</dd>`:""}
+      ${k.mobile?`<dt>携帯</dt><dd>${tel(k.mobile)}</dd>`:""}
+      ${k.email?`<dt>メール</dt><dd>${mail}</dd>`:""}
+      ${k.address?`<dt>住所</dt><dd>${esc(k.address)}</dd>`:""}
+      ${k.url?`<dt>Web</dt><dd>${web}</dd>`:""}
+    </dl>
+    ${k.memo?`<p class="bc-memo">${esc(k.memo)}</p>`:""}
+    ${(k.history||[]).length?`<details class="bc-hist"><summary>以前の名刺（${k.history.length}枚）</summary>${k.history.map(h=>`<div>${esc(h.date||"")}　${esc([h.company,h.dept,h.title].filter(Boolean).join(" "))}${h.tel?"　"+esc(h.tel):""}${bcAsset(h.imageId)?` <a href="${bcAsset(h.imageId)}" target="_blank" rel="noopener">画像</a>`:""}</div>`).join("")}</details>`:""}
+    <div class="row between bc-foot">
+      ${k.clientId?`<button class="pill ink bc-cl" data-open="${esc(k.clientId)}" title="研修先を開く">${esc(clientName(k.clientId))}</button>`:'<span></span>'}
+      ${state.readonly?"":confirm?`<span class="row" style="gap:6px"><button class="btn small danger w" data-ca="del-yes" data-id="${esc(k.id)}">削除する</button><button class="btn small" data-act="cancel">やめる</button></span>`
+        :`<span class="row" style="gap:6px"><button class="btn small w" data-ca="edit" data-id="${esc(k.id)}">編集</button><button class="btn small danger w" data-ca="del" data-id="${esc(k.id)}">削除</button></span>`}
+    </div>
+  </article>`;
+}
+function cardsView(){
+  const list=bcFiltered(); const f=state.cardQ;
+  const used=state.clients.filter(c=>state.cards.some(k=>k.clientId===c.id));
+  const pairs=bcDupPairs();
+  return `<div class="stack">
+    ${state.readonly?"":bcForm()}
+    ${pairs.length?`<section class="panel bc-dup stack"><b>同じ人かもしれない名刺が${pairs.length}組あります</b>
+      <span class="note">異動や昇進で名刺が変わった場合は「まとめる」を押すと、新しい名刺を残し、前の名刺は「以前の名刺」として残ります。</span>
+      ${pairs.map(([a,b])=>{ const [nw,od]=String(a.createdAt||"")>=String(b.createdAt||"")?[a,b]:[b,a];
+        return `<div class="row between bc-pair"><span>${esc(nw.name||"（氏名なし）")}：<b>${esc(nw.company||"")}</b> ${esc(nw.title||"")} <span class="note">（新）</span> ／ ${esc(od.company||"")} ${esc(od.title||"")} <span class="note">（前）</span></span>
+          ${state.readonly?"":`<span class="row" style="gap:6px"><button class="btn small w" data-ca="merge" data-keep="${esc(nw.id)}" data-drop="${esc(od.id)}">まとめる</button><button class="btn small w" data-ca="notsame" data-a="${esc(a.id)}" data-b="${esc(b.id)}">別の人</button></span>`}</div>`; }).join("")}
+    </section>`:""}
+    <section class="stack">
+      <div class="row between"><h2>名刺一覧</h2><span class="note">${list.length===state.cards.length?`${state.cards.length}枚`:`${list.length}枚 / 全${state.cards.length}枚`}</span></div>
+      <div class="grid g3">
+        <label class="f" style="grid-column:span 2">検索<input id="bc-q" type="search" data-cq="q" value="${esc(f.q)}" placeholder="名前・会社・電話・メールで探す"></label>
+        <label class="f">研修先<select id="bc-fc" data-cq="client"><option value="">すべて</option>${used.map(c=>`<option value="${esc(c.id)}" ${f.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}<option value="__none" ${f.client==="__none"?"selected":""}>研修先なし</option></select></label>
+      </div>
+      ${list.length?`<div class="bc-grid">${list.map(bcCard).join("")}</div>`
+        :`<div class="empty"><b>${state.cards.length?"該当する名刺がありません":"名刺はまだ登録されていません"}</b>${state.cards.length?"検索のことばや研修先を変えてみてください。":"上の枠に名刺の画像をドラッグするか、貼り付けて登録できます。"}</div>`}
+    </section>
+  </div>`;
+}
+
+/* 操作 */
+document.addEventListener("input", ev=>{
+  const el=ev.target; if(!el.dataset) return;
+  if(el.dataset.cd&&state.cardDraft){ state.cardDraft[el.dataset.cd]=el.value; return; }
+  if(el.dataset.cq==="q"){ state.cardQ.q=el.value; render(); }
+});
+document.addEventListener("change", ev=>{
+  const el=ev.target; if(!el.dataset) return;
+  if(el.id==="bc-file"){ const fs=[...(el.files||[])]; el.value=""; if(fs.length) bcFiles(fs); return; }
+  if(el.dataset.cq==="client"){ state.cardQ.client=el.value; render(); return; }
+  if(el.dataset.cmerge!==undefined&&state.cardDraft){ state.cardDraft._merge=el.dataset.cmerge; return; }
+  if(el.dataset.cd&&state.cardDraft){ const d=state.cardDraft; const key=()=>state.cards.filter(k=>k.id!==d.id&&bcSame({...d,id:d.id||"__draft"},k)).map(k=>k.id).join(",");
+    d[el.dataset.cd]=el.value; if(["name","email","mobile"].includes(el.dataset.cd)&&key()!==(state.bcDupKey||"")) render();
+    if(el.dataset.cd==="company"&&!state.cardDraft.clientId){ const g=bcClientGuess(el.value); if(g){ state.cardDraft.clientId=g; render(); } } }
+});
+document.addEventListener("click", async ev=>{
+  const t=ev.target.closest("button[data-ca]"); if(!t) return;
+  const a=t.dataset.ca;
+  if(a==="pick"){ $("#bc-file")?.click(); return; }
+  if(a==="stop"){ bcCtl?.abort(); return; }
+  if(state.readonly) return;
+  if(a==="manual"){ state.cardDraft={}; state.cardOcr={}; render(); $("#bc-name")?.focus(); return; }
+  if(a==="cancel"){ bcClear(); render(); return; }
+  if(a==="save"){ await bcSave(); return; }
+  if(a==="edit"){ const k=state.cards.find(x=>x.id===t.dataset.id); if(!k) return; bcClear(); state.cardDraft={...k}; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
+  if(a==="del"){ state.confirm={type:"bcdel",id:t.dataset.id}; render(); return; }
+  if(a==="del-yes"){ const k=state.cards.find(x=>x.id===t.dataset.id); state.confirm=null; if(!k) return;
+    state.cards=state.cards.filter(x=>x.id!==k.id); if(state.cardDraft&&state.cardDraft.id===k.id) bcClear(); render();
+    await write("cards/"+k.id, ()=>state.db.doc("cards/"+k.id).delete());
+    if(state.assets) for(const id of [k.imageId,...(k.history||[]).map(h=>h.imageId)].filter(Boolean)){ try{ await state.assets.delete(id); }catch{} }
+    toast("名刺を削除しました"); return; }
+  if(a==="merge"){ await bcMerge(t.dataset.keep, t.dataset.drop); toast("名刺をまとめました"); return; }
+  if(a==="notsame"){ const A=state.cards.find(x=>x.id===t.dataset.a), B=state.cards.find(x=>x.id===t.dataset.b); if(!A||!B) return;
+    A.notSame=[...new Set([...(A.notSame||[]),B.id])]; B.notSame=[...new Set([...(B.notSame||[]),A.id])]; render();
+    await write("cards/"+A.id, ()=>state.db.doc("cards/"+A.id).update({notSame:A.notSame}));
+    await write("cards/"+B.id, ()=>state.db.doc("cards/"+B.id).update({notSame:B.notSame}));
+    toast("別の人として記録しました"); return; }
+});
+document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.closest(".card-drop"); if(!z) return; ev.preventDefault(); z.classList.remove("drag"); const fs=ev.dataTransfer&&ev.dataTransfer.files; if(fs&&fs.length) bcFiles(fs); });
+document.addEventListener("paste", ev=>{ if(state.view!=="cards"||state.readonly) return; const fs=[...((ev.clipboardData&&ev.clipboardData.files)||[])].filter(f=>/^image\//.test(f.type)); if(!fs.length) return; ev.preventDefault(); bcFiles(fs); });
+
 /* ---------- boot ---------- */
 render();
 (async()=>{
@@ -1530,6 +1847,9 @@ render();
     render();
   }, err=>{ state.ready[key]=true; setStatus("データの読み込みが止まりました。ページを開き直してください。"); render(); });
   sub("clients","c","clients"); sub("expenses","e","expenses"); sub("certificates","k","certs");
+  db.collection("cards").onSnapshot(snap=>{ state.cards=snap.docs.map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))}));
+    const a=document.activeElement; if(a && a.closest && a.closest("#view") && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && state.view==="cards" && snap.metadata.hasPendingWrites) return;
+    if(state.view==="cards") render(); }, ()=>{});
   db.collection("calsync").onSnapshot(snap=>{ const m={}; snap.docs.forEach(d=>{ m[d.id]=JSON.parse(JSON.stringify(d.data())); }); state.calsync=m; if(state.view==="home") calRender(); }, ()=>{});
   try{ const mcp=await cl.use("mcp"); if(mcp && !state.readonly) calStart(mcp); }catch(e){ console.warn(e); }
 })();
