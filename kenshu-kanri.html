@@ -1151,9 +1151,11 @@ function certData(k){
   const ranges=done.map(s=>parseRange(s.time));
   let timeText="";
   if(done.length && ranges.every(Boolean)){
-    const sum=ranges.reduce((n,r)=>n+r.min,0); const h=Math.round(sum/6)/10;
-    const same=ranges.every(r=>r.s===ranges[0].s&&r.e===ranges[0].e);
-    timeText = same ? `各回 ${ranges[0].s}〜${ranges[0].e}（計${h}時間）` : `計${h}時間`;
+    // 例：各回3時間（計15時間）。長さが回ごとに違うときは「計◯時間」だけ
+    const dur=m=>{ const h=Math.floor(m/60), r=Math.round(m%60); return r?`${h?h+"時間":""}${r}分`:`${h}時間`; };
+    const sum=ranges.reduce((n,r)=>n+r.min,0);
+    const same=ranges.every(r=>r.min===ranges[0].min);
+    timeText = same ? `各回${dur(ranges[0].min)}（計${dur(sum)}）` : `計${dur(sum)}`;
   }
   const s=state.settings||{};
   return {
