@@ -497,7 +497,7 @@ function homeView(){
         ${upcoming.length? upcoming.map(({c,s})=>{ const dd=daysUntil(s.date); return `
           <div class="it">
             <div class="d">${fmtShort(s.date)}<small>${dd===0?"今日":dd===1?"明日":dd+"日後"}${s.time?" ・"+esc(s.time):""}</small></div>
-            <div style="min-width:0"><div style="font-weight:600">${esc(c.name)} ${modeMark(s.mode)}</div><div class="note">第${s.no}回 / 全${esc(c.totalSessions)}回${s.place?" ・"+esc(s.place):""}</div></div>
+            <div style="min-width:0"><div style="font-weight:600">${esc(c.name)} ${modeMark(s.mode)}</div><div class="note">第${s.no}回 / 全${esc(c.totalSessions)}回${(s.trainer||c.trainer)?" ・講師 "+esc(s.trainer||c.trainer):""}</div></div>
             <button class="btn small" data-open="${esc(c.id)}">開く</button>
           </div>`}).join("") : `<div class="empty" style="margin-top:10px"><b>予定が入っていません</b>研修先の画面で各回の日付を入力すると、ここに近い順で表示されます。</div>`}
         </div>
@@ -631,6 +631,7 @@ async function calDecide(eventId, yes){
     if(no>(Number(c.totalSessions)||0)){ c.totalSessions=no; c.sessions=newSessions(no,c.sessions); }
     const sess=c.sessions[no-1];
     sess.date=ch.date; if(ch.time) sess.time=ch.time; if(e.location) sess.place=e.location;
+    if(!sess.trainer){ const tm=z2h(e.summary||"").match(/([一-龥々]{1,5})\s*(?:MG)?\s*講師/); if(tm&&!/研修|担当|外部|派遣/.test(tm[1])) sess.trainer=tm[1]; }
     const md=modeFromText(e.summary, e.location, e.description); if(md) sess.mode=md;
     await saveClient(c);
   }
@@ -870,14 +871,14 @@ function clientDetail(c){
     <div>
       <h3 style="margin-bottom:8px">回ごとの日程</h3>
       <div class="tablewrap"><table>
-        <thead><tr><th>回</th><th>日付</th><th>時間</th><th>形式</th><th>場所</th><th>状態</th><th>内容メモ</th></tr></thead>
+        <thead><tr><th>回</th><th>日付</th><th>時間</th><th>形式</th><th>担当講師</th><th>状態</th><th>内容メモ</th></tr></thead>
         <tbody>${(c.sessions||[]).map((s,i)=>`
           <tr>
             <td style="font-weight:600">第${s.no}回</td>
             <td><input type="date" id="s-date-${i}" data-sf="date" data-i="${i}" value="${esc(s.date)}" style="width:150px"></td>
             <td><input id="s-time-${i}" data-sf="time" data-i="${i}" value="${esc(s.time)}" placeholder="10:00-17:00" style="width:120px"></td>
             <td>${modeSwitch(s,i)}</td>
-            <td><input id="s-place-${i}" data-sf="place" data-i="${i}" value="${esc(s.place)}" placeholder="例：先方本社" style="width:170px"></td>
+            <td><input id="s-trainer-${i}" data-sf="trainer" data-i="${i}" value="${esc(s.trainer)}" placeholder="${c.trainer?esc(c.trainer):"例：小屋"}" aria-label="第${s.no}回の担当講師" style="width:140px"></td>
             <td>${s.done?`<button class="btn small w" data-toggle="${i}" title="クリックで予定に戻す"><span class="pill ok">実施済</span></button>`:`<button class="btn small w" data-toggle="${i}">実施済にする</button>`}${!s.done&&s.date&&s.date<todayStr()?` <span class="pill warn">要確認</span>`:""}</td>
             <td><input id="s-memo-${i}" data-sf="memo" data-i="${i}" value="${esc(s.memo)}" style="width:200px"></td>
           </tr>`).join("")}</tbody>
@@ -1483,7 +1484,7 @@ document.addEventListener("change", async ev=>{
     if(el.dataset.pf==="certNo"&&v){ const dup=dupNumber([v], null, q); if(dup){ toast(`証明書番号「${dup}」はすでに使われています`); render(); return; } }
     q[el.dataset.pf]=v; render(); await saveClient(c); return; }
   if(el.dataset.sf){ const s=c.sessions[Number(el.dataset.i)]; s[el.dataset.sf]=el.value;
-    if((el.dataset.sf==="place"||el.dataset.sf==="memo") && !s.mode){ const md=modeFromText(el.value); if(md) s.mode=md; }
+    if(el.dataset.sf==="memo" && !s.mode){ const md=modeFromText(el.value); if(md) s.mode=md; }
     render(); await saveClient(c); return; }
 });
 
