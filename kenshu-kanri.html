@@ -130,6 +130,26 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .set-txt{display:flex;flex-direction:column;gap:2px;flex:1}
 .set-txt b{font-size:15px}
 .set-arrow{font-size:22px;color:var(--muted)}
+.man-num{width:28px;height:28px;flex:none;border-radius:50%;background:var(--ink-soft);color:var(--ink);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
+.man .man-body{max-width:820px;line-height:1.8}
+.man-body h2{margin:2px 0 2px;font-size:22px}
+.man-chno{font-size:12px;font-weight:700;color:var(--ink)}
+.man-sec{margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
+.man-sec h3{font-size:17px;margin:0 0 8px;padding-left:10px;border-left:4px solid var(--ink)}
+.man-sec p{margin:0 0 10px}
+.man-steps{margin:0 0 12px;padding:0;list-style:none;counter-reset:st}
+.man-steps li{counter-increment:st;position:relative;padding:6px 0 6px 38px}
+.man-steps li::before{content:counter(st);position:absolute;left:0;top:7px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.man-list{margin:0 0 12px;padding-left:22px}
+.man-fig{margin:12px 0 14px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface-2)}
+.man-fig img{display:block;width:100%;height:auto}
+.man-fig figcaption{font-size:12px;color:var(--muted);padding:6px 12px;border-top:1px solid var(--line)}
+.man-notes{background:var(--sky-soft);border-radius:var(--r);padding:10px 14px;font-size:14px}
+.man-notes ul{margin:4px 0 0;padding-left:20px}
+.man-qa details{border-top:1px solid var(--line);padding:12px 2px}
+.man-qa summary{font-weight:700;cursor:pointer}
+.man-qa details p{margin:8px 0 0}
+.man-pn{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;max-width:820px}
 .histtable td{vertical-align:top;font-size:13px}
 .hist-ch{min-width:260px;max-width:520px;color:var(--fg)}
 td.per{font-size:12px}
@@ -587,6 +607,7 @@ function render(){
   const cr=$("#crumb"); cr.textContent=TT[state.view]; cr.parentElement.querySelectorAll(".x").forEach(n=>n.remove());
   if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
   if(state.view==="settings"&&state.settingsPage==="history"){ const s2=document.createElement("span"); s2.className="x"; s2.textContent="編集履歴"; cr.after(s2); }
+  if(state.view==="settings"&&state.settingsPage==="manual"){ const mc=MANUAL.find(c=>c.id===state.manualCh); const s2=document.createElement("span"); s2.className="x"; s2.textContent="取扱説明書"; cr.after(s2); if(mc){ const s3=document.createElement("span"); s3.className="x"; s3.textContent=mc.title; s2.after(s3); } }
   $("#todayLabel").textContent = fmtDate(todayStr());
   const v=$("#view");
   const ae=document.activeElement, fid=ae&&ae.id&&v.contains(ae)?ae.id:null;
@@ -957,8 +978,128 @@ function miniMap(c, a){
     </div>
     <div class="mm-attr">地図：© OpenStreetMap contributors</div>`;
 }
+/* ---------- 取扱説明書 ---------- */
+const MIMG={home:"8b652ee6f4427b2c2ebacdb672919e0d",clients:"b7679ea02ceac8a40869393700b542bf",sessions:"3010febca0b8a53c861c87634c8593a5",participants:"295b3af7234491b3f0e8908a0f176234",ojtstart:"7da3adfed4100886636320204c560b01",ojt:"946e00f2accf644806347f81a8c64cf1",certlist:"80d837c77d1ebb7dc3afaa0ce0c21984",cards:"983b2e5f57820f49cf5506df0dbec5d7",exform:"e8695426bb897e94833a0286c5e75d27",train:"5a3b4a93a36a90c175c8a12e777dd696",exlist:"09eca7bb3847af34298070b30733bba9",exmonth:"af73d187d93c5c04c6dd1196fa7ada0c",settings:"0a4b01ff66ef5a4dfe25eec374dcdc76",history:"6e5e1cce8495ea893afbbd6191a0d04c"};
+const MANUAL=[
+{id:"start",title:"はじめに",sum:"このアプリでできること・画面の見かた",sec:[
+  {h:"このアプリでできること",p:"研修管理帳は、研修の予定・修了書・名刺・経費をひとつにまとめて記録するアプリです。入力した内容は自動で保存され、ほかの人と共有している場合は全員に同じ内容が表示されます。",
+   list:["研修先ごとに、研修の日程と進み具合を記録する","研修のあとのOJTを、研修とは別に記録する","受講者を登録して修了書を発行し、送付したかを管理する","いただいた名刺を写真から読み取って整理する","交通費などの経費を入力し、月ごとにまとめて精算する"]},
+  {h:"画面の見かた",img:"home",cap:"ホーム画面（画像は見本のデータです）",
+   steps:["画面の左側（スマホでは上部）にメニューが並んでいます。押すとその画面に切り替わります。","右上には今日の日付が表示されます。","メニューの「修了書」の横に赤い数字が出たら、発行していない修了書があります。青い数字は、発行したけれどまだ送っていない修了書の数です。"]},
+  {h:"保存について",p:"「保存」ボタンはありません。入力欄に書いた内容は、その場で自動的に保存されます。消してしまったときは「設定 → 編集履歴」で前の内容を確認できます。",
+   notes:["この説明書の画像は見本のデータで撮影しています。実際の画面では、あなたの研修先や名前が表示されます。"]}
+]},
+{id:"home",title:"ホーム（予定の確認・カレンダー取り込み）",sum:"今日・これからの予定を見る／Googleカレンダーから研修日を取り込む",sec:[
+  {h:"ホームで分かること",img:"home",cap:"ホーム：今後の予定と月のカレンダー",
+   list:["これからの研修・OJTの予定","進行中の研修先と、何回目まで終わったか","発行していない修了書があるときのお知らせ","月ごとのカレンダー（研修の日に印が付きます）"]},
+  {h:"Googleカレンダーから研修日を取り込む",
+   steps:["ホームの「Googleカレンダーから追加」を押します。","はじめて使うときは、Googleカレンダーを読む許可を求められます。「許可して読み込む」を押してください。","カレンダーの予定から、研修らしい予定が一覧で出てきます。","それぞれの予定について、どの研修先の何回目か、「研修」か「OJT」か（区分）を選びます。","取り込みたいものは「はい」、関係ないものは「いいえ」を押します。まとめて選ぶときは「すべて はい」「すべて いいえ」が使えます。"],
+   notes:["形式（対面・オンライン）は、予定に「対面」「オンライン」と書かれているときだけ自動で入ります。","一度「いいえ」にした予定は、カレンダー側で変更されない限り、次からは出てきません。","接続が切れていると表示されたときは、claude.ai の設定からGoogleカレンダーをつなぎ直してください。"]}
+]},
+{id:"clients",title:"研修先の登録と日程",sum:"研修先を追加する／回ごとの日程・状態を入れる",sec:[
+  {h:"研修先を追加する",img:"clients",cap:"研修先の一覧",
+   steps:["左のメニューで「研修先」を押します。","「＋ 研修先を追加」を押します。","会社名、研修名、合計回数などを入力します。研修がなくOJTだけの場合は、合計回数で「なし（OJTのみ）」を選びます。"],
+   notes:["研修先の名前を押すと、すぐ下に詳細が開きます。もう一度押すと閉じます。"]},
+  {h:"回ごとの日程を入れる",img:"sessions",cap:"研修先の詳細：回ごとの日程",
+   steps:["研修先を開き、「回ごとの日程」の表を見ます。","各回の日付・時間（例：10:00-17:00）・形式（対面／オンライン）・担当講師を入れます。","研修が終わったら、その回の「実施済にする」を押します。上の進み具合の印が1つ進みます。","内容メモには、その回に行ったことを自由に書けます。"],
+   notes:["全部の回が実施済になると、研修先の状態が「完了」になります（OJTがある場合はOJTが終わってから完了です）。"]},
+  {h:"修了書を出さない研修先",p:"アフター研修など、修了書を出さない研修先は、詳細の「修了書を出さない研修先（アフター研修など）」にチェックを入れてください。未発行のお知らせや、自動発行の対象から外れます。"},
+  {h:"研修先を消す",p:"研修先の詳細のいちばん下にある「研修先を削除」で消せます。確認が出るので「削除する」を押してください。消した研修先は元に戻せないので、ご注意ください。"}
+]},
+{id:"ojt",title:"OJT",sum:"研修のあとのOJTを登録する",sec:[
+  {h:"OJTを始める",img:"ojtstart",cap:"研修先の詳細にある「OJTに進む」",
+   steps:["研修先を開きます。","「OJTに進む →」を押します。修了書を発行する前でも押せます。","OJTの合計回数を選ぶと、OJT用の日程表が現れます。"],
+   notes:["OJTの回は、研修の回とは別に「OJT 第1回、第2回…」と数えます。","OJTの回は修了書の回数には数えません。"]},
+  {h:"OJTの日程を入れる",img:"ojt",cap:"OJTの日程表（OJTの印が付きます）",
+   steps:["研修の日程と同じように、日付・時間・形式・講師を入れます。","終わった回は「実施済にする」を押します。","状態は「研修中 → OJT中 → 完了」の順に自動で変わります。"],
+   notes:["間違えてOJTを始めたときは「OJTを取りやめる」で元に戻せます。","経費を入力するとき、「関連する回」でOJTの回を選ぶと、OJTの経費として分けて集計されます。"]}
+]},
+{id:"certs",title:"受講者と修了書",sum:"受講者を登録して修了書を発行・送付する",sec:[
+  {h:"受講者を登録する",img:"participants",cap:"研修先の詳細：受講者の登録",
+   steps:["研修先を開き、「受講者を登録」を押します。","受講者の氏名（必要なら部署）を入れます。人数が多いときは「＋ さらに追加」で欄を増やします。","ここに登録した氏名が、修了書の宛名になります。"]},
+  {h:"修了書を発行する",
+   steps:["研修のすべての回が実施済になると、研修先の詳細に「修了書を発行」ボタンが出ます。","押すと受講者ごとに修了書が作られます。証明書番号が空欄なら「頭文字-年-連番」で自動で付きます。","受講日・受講時間・研修名は、研修先の画面に入れた内容から自動で作られます。"],
+   notes:["受講者が登録されていないと修了書は発行できません。その場合はメニューの「修了書」に赤い数字が出ます。","修了書の右下に入る会社名などは「発行元の設定」で変えられます。"]},
+  {h:"発行した修了書を管理する",img:"certlist",cap:"修了書の一覧と状態",
+   steps:["左のメニューで「修了書」を押すと、発行の記録が一覧で出ます。","状態は「未発行 → 発行済 → 送付済」の順に進みます。受講者に送ったら「送付済」に切り替えてください。","まだ発行していない人は「未発行」として表に並び、「発行」ボタンですぐ発行できます。","上の切り替えで、状態ごとに絞り込めます。","「PDF」で修了書をPDFとして保存できます。"],
+   notes:["間違えて発行したときは「取消」にします。記録は残るので、あとから確認できます。","メニューの赤い数字は未発行、青い数字は未送付の件数です。"]}
+]},
+{id:"cards",title:"名刺",sum:"名刺を写真から読み取って登録する",sec:[
+  {h:"名刺を登録する",img:"cards",cap:"名刺の一覧",
+   steps:["左のメニューで「名刺」を押します。","名刺の写真を選びます（スマホではカメラで撮影できます）。画像を貼り付け（Ctrl+V）しても大丈夫です。何枚かまとめて選ぶこともできます。","Claudeが名刺を読み取り、氏名・会社名・電話番号などを欄に入れます。","色の付いた欄は読み取りに自信がない部分です。名刺と見比べて、違っていたら直してください。","内容がよければ保存します。"],
+   notes:["うまく読み取れなかったときは「手で入力する」を押して、自分で入力できます。","上の検索欄に名前や会社名を入れると、名刺を探せます。"]},
+  {h:"同じ人の名刺がもう1枚あるとき",p:"異動や昇進で名刺が変わった場合、同じ人と思われる名刺が並んで表示されます。「まとめる」を押すと、新しい名刺を残し、前の会社・役職などは「以前の名刺」として残ります。別の人なら「別の人」を押してください。"}
+]},
+{id:"expenses",title:"経費精算",sum:"経費を入力する／在来線の運賃／月ごとの精算",sec:[
+  {h:"領収書から経費を入れる",img:"exform",cap:"経費の入力画面",
+   steps:["左のメニューで「経費精算」を押します。","領収書・レシートの写真やPDFを選びます（PDF・JPG・PNGが使えます）。","Claudeが内容を読み取り、日付・金額・支払先などを欄に入れます。数十秒かかることがあります。","色の付いた欄を領収書と見比べて、違っていたら直します。","どの研修先の、どの回の経費かを選びます。OJTの回を選ぶと、OJTの経費として分けられます。"],
+   notes:["読み取らずに自分で入れたいときは、そのまま各欄に入力してください。","1つのファイルに別々の領収書が写っているときは、1枚ずつ別の経費として読み取ります。"]},
+  {h:"在来線（領収書のない電車代）を入れる",img:"train",cap:"在来線の運賃候補",
+   steps:["種類で「在来線（領収書なし）」を選びます。","乗った駅と降りた駅を入れて「候補を出す」を押すと、経路と運賃の候補が出ます。","合っている候補を選ぶと金額が入ります。帰りも同じなら「復路を入力」を押します。","よく使う区間は「よく使う区間」から1回で選べます。"],
+   notes:["候補の運賃が実際と違うときは「金額を自分で入れる」で直せます。","乗り換えで別の駅まで歩くときは、駅と駅の間の「→ 電車 →」を押して「→ 徒歩 →」に切り替えます。"]},
+  {h:"一覧を見る・人ごとに分ける",img:"exlist",cap:"経費の一覧（人ごとの合計も表示）",
+   steps:["入力した経費は一覧に並びます。","上の絞り込みで、人ごと・研修先ごとに表示を切り替えられます。人ごとの合計も表示されます。","自分が入れた経費だけ「編集」できます。ほかの人の経費には「本人のみ編集可」と表示されます（アプリの持ち主は全員分を直せます）。"]},
+  {h:"月ごとに精算する",img:"exmonth",cap:"月ごとの一覧",
+   steps:["「月ごとの一覧」で月を選ぶと、その月の経費が表示されます。","精算の申請をしたら「表示中を申請済にする」を押すと、表示中の経費をまとめて申請済にできます。","「CSVで保存」で表計算ソフト用のファイルを、「表をコピー」でそのまま貼り付けられる表を作れます。"]}
+]},
+{id:"share",title:"複数人で使う",sum:"ほかの人と共有したときの決まり",sec:[
+  {h:"共有のしかた",steps:["アプリの持ち主が、画面上部の「共有」から相手を招待します。","相手には「見るだけ」「編集できる」などの権限を付けられます。","招待された人は、届いたリンクから同じアプリを開けます。"]},
+  {h:"共有したときの決まり",list:["名前は、それぞれのClaudeのアカウントから自動で表示されます。","経費は人ごとに記録され、直せるのは自分が入れた分だけです（持ち主は全員分を直せます）。","名刺の画像や領収書は、編集できる人なら誰でも登録できます。","誰が・いつ・何を変えたかは「設定 → 編集履歴」に自動で残ります。"],
+   notes:["「見るだけ」の人は、内容を見ることはできますが、入力や変更はできません。"]}
+]},
+{id:"settings",title:"設定・編集履歴",sum:"編集履歴の見かた・消しかた",sec:[
+  {h:"設定画面",img:"settings",cap:"設定のメニュー",p:"左のメニューの「設定」を押すと、項目の一覧が出ます。見たい項目を押すと、その内容が開きます。「← 設定に戻る」で一覧に戻れます。"},
+  {h:"編集履歴を見る",img:"history",cap:"編集履歴",
+   steps:["設定で「編集履歴」を押します。","新しい順に「いつ・誰が・何を・どう変えたか」が並びます。","上の絞り込みで、人や種類（研修先・経費・名刺など）ごとに表示できます。","古い記録は「さらに表示」で続きを読み込めます。"],
+   notes:["履歴を消せるのは、アプリの持ち主だけです。消した履歴は元に戻せません。","履歴は期限なく残ります。"]}
+]},
+{id:"qa",title:"困ったとき（Q&A）",sum:"よくある質問",qa:[
+  ["入力した内容が消えてしまいました","「設定 → 編集履歴」で、消す前の内容を確認できます。そこを見ながら入れ直してください。"],
+  ["Googleカレンダーの予定が出てきません","claude.ai の設定でGoogleカレンダーがつながっているか確認してください。「許可が必要です」と出たときは「許可して読み込む」を押します。"],
+  ["領収書や名刺がうまく読み取れません","写真が暗い・ぼやけている・斜めになっていると読み取りにくくなります。明るい場所でまっすぐ撮り直すか、手で入力してください。"],
+  ["ほかの人の経費を直せません","経費を直せるのは、入れた本人とアプリの持ち主だけです。本人に直してもらうか、持ち主に頼んでください。"],
+  ["修了書のボタンが出てきません","研修のすべての回が「実施済」になっているか、受講者が登録されているかを確認してください。「修了書を出さない研修先」にチェックが入っていると出ません。"],
+  ["メニューの赤い数字・青い数字は何ですか","「修了書」の横の赤い数字は発行していない修了書、青い数字は発行したけれどまだ送っていない修了書の数です。"],
+  ["スマホでも使えますか","使えます。画面が狭いときはメニューが上に並びます。名刺や領収書はカメラで撮影して登録できます。"]
+]}
+];
+function manImg(k,cap){ const id=MIMG[k]; if(!id) return ""; return `<figure class="man-fig"><img src="/_blob/${id}" alt="${esc(cap||"")}" loading="lazy"><figcaption>${esc(cap||"")}</figcaption></figure>`; }
+function manSecHTML(s){
+  return `<section class="man-sec"><h3>${esc(s.h)}</h3>
+    ${s.p?`<p>${esc(s.p)}</p>`:""}
+    ${s.list?`<ul class="man-list">${s.list.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+    ${s.steps?`<ol class="man-steps">${s.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:""}
+    ${s.img?manImg(s.img,s.cap):""}
+    ${s.notes?`<div class="man-notes"><b>ご注意・ヒント</b><ul>${s.notes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
+  </section>`;
+}
+function manText(ch){ return [ch.title,ch.sum,...(ch.sec||[]).flatMap(s=>[s.h,s.p,...(s.list||[]),...(s.steps||[]),...(s.notes||[]),s.cap]),...(ch.qa||[]).flat()].filter(Boolean).join(" "); }
+function manualView(){
+  const ch=MANUAL.find(c=>c.id===state.manualCh);
+  if(ch){
+    const i=MANUAL.indexOf(ch), prev=MANUAL[i-1], next=MANUAL[i+1];
+    const body=ch.qa?`<div class="man-qa">${ch.qa.map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div>`:ch.sec.map(manSecHTML).join("");
+    return `<div class="stack settings-page man">
+      <div class="row"><button class="btn small" data-mch="">← 目次に戻る</button></div>
+      <div class="card man-body"><div class="man-chno">第${i+1}章</div><h2>${esc(ch.title)}</h2><p class="note">${esc(ch.sum)}</p>${body}</div>
+      <div class="man-pn">${prev?`<button class="btn" data-mch="${prev.id}">‹ 前の章：${esc(prev.title)}</button>`:"<span></span>"}${next?`<button class="btn" data-mch="${next.id}">次の章：${esc(next.title)} ›</button>`:""}</div>
+    </div>`;
+  }
+  const q=(state.manualQ||"").trim();
+  const list=MANUAL.map((c,i)=>({c,i})).filter(({c})=>!q||manText(c).includes(q));
+  return `<div class="stack settings-page man">
+    <div class="row"><button class="btn small" data-setpage="">← 設定に戻る</button></div>
+    <div class="card"><h2 style="margin:0 0 4px">取扱説明書</h2><p class="note" style="margin:0 0 12px">はじめて使う方は「はじめに」から順にお読みください。知りたいことがあるときは、下の欄に言葉を入れて探せます。</p>
+      <input id="man-q" data-manq="1" type="search" placeholder="例：修了書、領収書、OJT" value="${esc(q)}" style="width:100%;max-width:420px"></div>
+    <div class="set-menu">${list.length?list.map(({c,i})=>`<button class="set-item" data-mch="${c.id}"><span class="man-num">${i+1}</span><span class="set-txt"><b>${esc(c.title)}</b><span class="note">${esc(c.sum)}</span></span><span class="set-arrow" aria-hidden="true">›</span></button>`).join(""):`<p class="note">「${esc(q)}」に当てはまる章はありません。別の言葉でお試しください。</p>`}</div>
+  </div>`;
+}
+document.addEventListener("input", ev=>{ const el=ev.target; if(el&&el.dataset&&el.dataset.manq){ state.manualQ=el.value; render(); } });
+document.addEventListener("click", ev=>{ const t=ev.target.closest&&ev.target.closest("[data-mch]"); if(!t) return; state.manualCh=t.dataset.mch; render(); window.scrollTo({top:0}); });
+
 /* ---------- 設定 ---------- */
 function settingsView(){
+  if(state.settingsPage==="manual") return manualView();
   if(state.settingsPage==="history") return `<div class="stack settings-page">
     <div class="row"><button class="btn small" data-setpage="">← 設定に戻る</button></div>
     ${historyView()}</div>`;
@@ -968,6 +1109,11 @@ function settingsView(){
       <button class="set-item" data-setpage="history">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <span class="set-txt"><b>編集履歴</b><span class="note">誰が・いつ・何を変えたかの記録${n?`（${n}件）`:""}</span></span>
+        <span class="set-arrow" aria-hidden="true">›</span>
+      </button>
+      <button class="set-item" data-setpage="manual">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7M8 11h7"/></svg>
+        <span class="set-txt"><b>取扱説明書</b><span class="note">このアプリの使いかた（画面の画像つき）</span></span>
         <span class="set-arrow" aria-hidden="true">›</span>
       </button>
     </div></div>`;
@@ -1717,7 +1863,7 @@ document.addEventListener("click", async ev=>{
     return;
   }
   if(t.dataset.exmonth!==undefined){ state.exFilter.month=t.dataset.exmonth; render(); return; }
-  if(t.dataset.setpage!==undefined){ state.settingsPage=t.dataset.setpage; state.confirm=null; render(); window.scrollTo({top:0}); return; }
+  if(t.dataset.setpage!==undefined){ state.settingsPage=t.dataset.setpage; state.manualCh=""; state.manualQ=""; state.confirm=null; render(); window.scrollTo({top:0}); return; }
   if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; state.settingsPage=""; if(state.view==="home") state.selected=null; render(); return; }
   if(t.dataset.open){
     // ホームのカードはホームの中で開閉、それ以外（次の予定の「開く」など）は研修先画面へ
