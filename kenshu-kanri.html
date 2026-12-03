@@ -170,6 +170,16 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .faq-link{margin-top:18px}
 .faq-rel{display:flex;flex-direction:column;gap:8px;max-width:820px}
 .linkbtn{background:none;border:0;padding:0;color:var(--ink);text-decoration:underline;font:inherit;cursor:pointer}
+.settings-page .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;box-shadow:var(--shadow);max-width:820px}
+.adm-role h3{margin:0;font-size:17px}
+.adm-lead{margin:8px 0 0;font-weight:600}
+.adm-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 20px;margin-top:8px;font-size:14px}
+.adm-cols ul{margin:4px 0 0;padding-left:20px}
+.adm-ok{color:var(--ok)}
+.adm-ng{color:var(--seal)}
+.adm-people{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.adm-chip{background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:13px}
+.adm-chip.me{background:var(--ink-soft);border-color:var(--ink);font-weight:700}
 .man-pn{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;max-width:820px}
 .histtable td{vertical-align:top;font-size:13px}
 .hist-ch{min-width:260px;max-width:520px;color:var(--fg)}
@@ -628,6 +638,7 @@ function render(){
   const cr=$("#crumb"); cr.textContent=TT[state.view]; cr.parentElement.querySelectorAll(".x").forEach(n=>n.remove());
   if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
   if(state.view==="settings"&&state.settingsPage==="history"){ const s2=document.createElement("span"); s2.className="x"; s2.textContent="編集履歴"; cr.after(s2); }
+  if(state.view==="settings"&&state.settingsPage==="admin"){ const s2=document.createElement("span"); s2.className="x"; s2.textContent="管理"; cr.after(s2); }
   if(state.view==="settings"&&state.settingsPage==="manual"){ const mc=MANUAL.find(c=>c.id===state.manualCh); const s2=document.createElement("span"); s2.className="x"; s2.textContent="取扱説明書"; cr.after(s2); if(mc){ const s3=document.createElement("span"); s3.className="x"; s3.textContent=mc.title; s2.after(s3); } }
   if(state.view==="settings"&&state.settingsPage==="faq"){ const fq=FAQ.find(x=>x.id===state.faqId); const s2=document.createElement("span"); s2.className="x"; s2.textContent="よくある質問"; cr.after(s2); if(fq){ const s3=document.createElement("span"); s3.className="x"; s3.textContent=fq.q.length>24?fq.q.slice(0,24)+"…":fq.q; s2.after(s3); } }
   $("#todayLabel").textContent = fmtDate(todayStr());
@@ -647,7 +658,7 @@ function renderInner(v){
   if(state.view==="certs") v.innerHTML = certsView();
   if(state.view==="settings") v.innerHTML = settingsView();
   if(state.view==="cards") v.innerHTML = cardsView();
-  document.querySelectorAll("#view input, #view select, #view textarea, #view button.w").forEach(el=>{ if(state.readonly) el.disabled=true; });
+  document.querySelectorAll("#view input, #view select, #view textarea, #view button.w").forEach(el=>{ if(state.readonly&&!el.matches("[data-cq],[data-fx],[data-manq],[data-faqq],.ro-ok")) el.disabled=true; });
 }
 
 function homeView(){
@@ -1213,8 +1224,73 @@ document.addEventListener("click", ev=>{ const c=ev.target.closest&&ev.target.cl
   if(c.dataset.faqcat!==undefined){ state.faqCat=c.dataset.faqcat; render(); return; }
   if(c.dataset.mango!==undefined){ state.settingsPage="manual"; state.manualCh=c.dataset.mango; state.manualQ=""; render(); window.scrollTo({top:0}); } });
 
+/* ---------- 管理（権限と公開先） ---------- */
+state.roles={};
+const ROLE_INFO=[
+ {k:"owner",label:"持ち主",can:["すべての操作ができます","人の招待や権限の変更（画面上部の「共有」メニューから）","全員の経費を直す","編集履歴を消す"],cannot:[]},
+ {k:"editor",label:"編集者",can:["研修先・経費・修了書・名刺の追加・変更・削除","領収書・名刺の画像の登録や削除","アプリの画面（作り）の更新"],cannot:["ほかの人が入れた経費を直す","編集履歴を消す"]},
+ {k:"contrib",label:"利用できる（コントリビューター）",can:["研修先・経費・修了書・名刺の追加・変更・削除","領収書・名刺の画像の登録（自分が上げた画像だけ管理できます）"],cannot:["ほかの人が入れた経費を直す","編集履歴を消す","アプリの画面（作り）の変更"]},
+ {k:"viewer",label:"閲覧のみ",lead:"見るだけです。研修先・経費・修了書・名刺を変えることはできません（入力欄は押せなくなります）。",can:["すべての画面を見る","検索や絞り込み","取扱説明書・よくある質問を読む"],cannot:["入力・変更・削除","画像の登録"]}
+];
+function roleKeyOf(id){
+  if(id===state.me.id){ if(state.me.isOwner) return "owner"; if(state.me.canEdit) return "editor"; if(state.me.canWrite===true) return "contrib"; if(state.me.canWrite===false) return "viewer"; return "unknown"; }
+  if(id&&id===state.ownerId) return "owner";
+  const r=state.roles[id]; if(!r||!r.length) return "unknown";
+  if(r.includes("owner")) return "owner";
+  if(r.includes("editor")||r.includes("manager")) return "editor";
+  if(r.includes("contributor")) return "contrib";
+  if(r.includes("viewer")||r.includes("commenter")) return "viewer";
+  return "unknown";
+}
+let rolesLast=0;
+async function loadRoles(){
+  const u=state.userNs; if(!u||!state.me.canEdit||state.rolesBusy) return;
+  const wait=2100-(Date.now()-rolesLast); if(wait>0){ setTimeout(loadRoles,wait); return; }
+  const ids=peopleIds().filter(id=>id!==state.me.id).slice(0,31);
+  state.rolesBusy=true; rolesLast=Date.now(); render();
+  try{ if(ids.length){ const ps=await u.profiles(ids,{roles:true}); ids.forEach(id=>{ const p=ps[id]||{}; state.roles[id]=p.roles||null; if(p.name) state.names[id]=p.name; }); } }catch(e){ console.warn(e); }
+  state.rolesBusy=false; state.rolesAt=new Date(); render();
+}
+function adminView(){
+  needNames(peopleIds());
+  const mine=roleKeyOf(state.me.id), mineInfo=ROLE_INFO.find(r=>r.k===mine);
+  const canSee=!!(state.userKnown&&state.me.canEdit);
+  const ids=state.userKnown?peopleIds():[];
+  const by={}; ids.forEach(id=>{ const k=canSee||id===state.me.id||id===state.ownerId?roleKeyOf(id):"hidden"; (by[k]=by[k]||[]).push(id); });
+  const chip=id=>`<span class="adm-chip${id===state.me.id?" me":""}">${esc(whoShort(id)||"（名前を確認できない人）")}${id===state.me.id?"（あなた）":""}</span>`;
+  const group=r=>{ const ps=by[r.k]||[];
+    return `<section class="card adm-role">
+      <div class="row between"><h3>${esc(r.label)}</h3><span class="pill${ps.length?" ink":""}">${ps.length}人</span></div>
+      ${r.lead?`<p class="adm-lead">${esc(r.lead)}</p>`:""}
+      <div class="adm-cols">
+        <div><b class="adm-ok">できること</b><ul>${r.can.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+        ${r.cannot.length?`<div><b class="adm-ng">できないこと</b><ul>${r.cannot.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
+      </div>
+      <div class="adm-people">${ps.length?ps.map(chip).join(""):`<span class="note">${!canSee&&r.k!=="owner"?"ほかの人の権限は、持ち主と編集者だけが確認できます":r.k==="viewer"?"閲覧のみの人はアプリに記録が残らないため、ここには表示されません。「共有」メニューで確認してください":"この権限の人はいません"}</span>`}</div>
+    </section>`; };
+  const unknown=by.unknown||[];
+  return `<div class="stack settings-page man">
+    <div class="row"><button class="btn small" data-setpage="">← 設定に戻る</button></div>
+    <div class="card"><h2 style="margin:0 0 6px">管理：権限と公開先</h2>
+      <p class="note" style="margin:0">このアプリを使っている人と、権限ごとにできることです。人を招待したり権限を変えたりするのは、画面上部の「共有」メニューから行います。</p>
+      ${state.userKnown?`<p style="margin:10px 0 0">あなたの権限：<b>${esc(mineInfo?mineInfo.label:"確認できません")}</b></p>`:`<p class="note" style="margin:10px 0 0">この表示では、利用者の情報を確認できません。</p>`}
+      ${canSee?`<div class="row" style="margin-top:10px;gap:10px"><button class="btn small ro-ok" data-adm="reload" ${state.rolesBusy?"disabled":""}>${state.rolesBusy?"確認しています…":"最新の状態にする"}</button>${state.rolesAt?`<span class="note">${state.rolesAt.getMonth()+1}/${state.rolesAt.getDate()} ${String(state.rolesAt.getHours()).padStart(2,"0")}:${String(state.rolesAt.getMinutes()).padStart(2,"0")} に確認</span>`:""}</div>`:""}
+    </div>
+    ${ROLE_INFO.map(group).join("")}
+    ${canSee&&unknown.length?`<section class="card adm-role"><div class="row between"><h3>権限を確認できない人</h3><span class="pill">${unknown.length}人</span></div>
+      <p class="note" style="margin:4px 0 8px">共有をやめた人や、プロジェクト経由で使っている人などは、権限が分からないことがあります。「共有」メニューで確認してください。</p>
+      <div class="adm-people">${unknown.map(chip).join("")}</div></section>`:""}
+    <div class="man-notes"><b>ご注意</b><ul>
+      <li>ここに出るのは、一度でもこのアプリを開いた人（と経費を入れた人）です。招待されてまだ開いていない人と、閲覧のみの人は「共有」メニューで確認してください。</li>
+      <li>権限の確認は目安です。実際にできるかどうかは、Claudeの共有設定で決まります。</li>
+    </ul></div>
+  </div>`;
+}
+document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("[data-adm]"); if(!b) return; if(b.dataset.adm==="reload") loadRoles(); });
+
 /* ---------- 設定 ---------- */
 function settingsView(){
+  if(state.settingsPage==="admin") return adminView();
   if(state.settingsPage==="manual") return manualView();
   if(state.settingsPage==="faq") return faqView();
   if(state.settingsPage==="history") return `<div class="stack settings-page">
@@ -1223,6 +1299,11 @@ function settingsView(){
   const n=histAll().length; histSubscribe();
   return `<div class="stack settings-page">
     <div class="set-menu">
+      <button class="set-item" data-setpage="admin">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4"/></svg>
+        <span class="set-txt"><b>管理</b><span class="note">誰に公開されているか・権限ごとにできること</span></span>
+        <span class="set-arrow" aria-hidden="true">›</span>
+      </button>
       <button class="set-item" data-setpage="history">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <span class="set-txt"><b>編集履歴</b><span class="note">誰が・いつ・何を変えたかの記録${n?`（${n}件）`:""}</span></span>
@@ -1989,7 +2070,7 @@ document.addEventListener("click", async ev=>{
     return;
   }
   if(t.dataset.exmonth!==undefined){ state.exFilter.month=t.dataset.exmonth; render(); return; }
-  if(t.dataset.setpage!==undefined){ state.settingsPage=t.dataset.setpage; state.manualCh=""; state.manualQ=""; state.faqId=""; state.faqQ=""; state.faqCat=""; state.confirm=null; render(); window.scrollTo({top:0}); return; }
+  if(t.dataset.setpage!==undefined){ state.settingsPage=t.dataset.setpage; state.manualCh=""; state.manualQ=""; state.faqId=""; state.faqQ=""; state.faqCat=""; if(state.settingsPage==="admin") loadRoles(); state.confirm=null; render(); window.scrollTo({top:0}); return; }
   if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; state.settingsPage=""; if(state.view==="home") state.selected=null; render(); return; }
   if(t.dataset.open){
     // ホームのカードはホームの中で開閉、それ以外（次の予定の「開く」など）は研修先画面へ
@@ -2682,8 +2763,8 @@ render();
   db.doc("settings/issuer").onSnapshot(s=>{ state.settings = s.exists ? JSON.parse(JSON.stringify(s.data())) : {}; const a=document.activeElement; if(a&&a.dataset&&a.dataset.set) return; render(); }, ()=>{});
   try{ const u=await cl.use("user"); if(u){
     state.userNs=u; state.userKnown=true;
-    const me=await u.me(); state.me={id:me.id||null, name:me.name||"", isOwner:!!me.isOwner}; if(me.id) state.names[me.id]=me.name||"";
-    const w=await u.can("data.write"); if(w===false){ state.readonly=true; setStatus("閲覧のみの権限で開いています。編集はできません。","info"); }
+    const me=await u.me(); state.me={id:me.id||null, name:me.name||"", isOwner:!!me.isOwner, canEdit:!!me.canEdit}; if(me.id) state.names[me.id]=me.name||"";
+    const w=await u.can("data.write"); state.me.canWrite=w; if(w===false){ state.readonly=true; setStatus("閲覧のみの権限で開いています。編集はできません。","info"); }
     // アプリの持ち主（古い経費の持ち主として使う）とメンバーの記録
     let ownerSet=false, memberSet=false;
     rawDb.doc("meta/owner").onSnapshot(s=>{ state.ownerId=s.exists?String((s.data()||{}).id||""):""; if(state.me.isOwner&&state.me.id&&state.ownerId!==state.me.id&&!ownerSet&&!state.readonly){ ownerSet=true; rawDb.doc("meta/owner").set({id:state.me.id}).catch(()=>{}); } render(); }, ()=>{});
