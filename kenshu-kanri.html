@@ -123,6 +123,10 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .seg-b.s-ok:not(.on):hover,.seg-b.s-ok:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
 .seg-b.on{cursor:default}
 .nav-item{position:relative}
+.histtable td{vertical-align:top;font-size:13px}
+.hist-ch{min-width:260px;max-width:520px;color:var(--fg)}
+td.per{font-size:12px}
+.per span{display:inline-block;margin-right:10px;white-space:nowrap}
 .nocert{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600;cursor:pointer;grid-column:1/-1}
 .nocert input{width:auto}
 .nocert .note{font-weight:400}
@@ -426,7 +430,7 @@ const EXST = ["未申請","申請済","承認"];
 // 以前の表記（未精算・申請中・精算済）も新しい表記に読み替える
 const ST = e => ({"未精算":"未申請","申請中":"申請済","精算済":"申請済"})[e&&e.status] || (e&&e.status) || "未申請";
 
-const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false, cards:[], cardQ:{q:"",client:""}, cardDraft:null, cardOcr:{}, cardFileQ:[], cardTotal:0, routes:[], train:{stops:["",""],walks:[false],list:[],msg:null}, trainPick:null, trainReturn:null };
+const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:"",person:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false, cards:[], cardQ:{q:"",client:""}, cardDraft:null, cardOcr:{}, cardFileQ:[], cardTotal:0, routes:[], train:{stops:["",""],walks:[false],list:[],msg:null}, trainPick:null, trainReturn:null, me:{id:null,name:"",isOwner:false}, userKnown:false, userNs:null, names:{}, members:[], ownerId:"", history:{}, histFilter:{who:"",kind:"",month:""}, histLimit:100, rawDb:null };
 
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2400); }
 function setStatus(msg, kind){ const s=$("#status"); if(!msg){s.hidden=true;return;} s.className="banner"+(kind?" "+kind:""); s.textContent=msg; s.hidden=false; }
@@ -947,7 +951,7 @@ function miniMap(c, a){
 }
 /* ---------- 設定 ---------- */
 function settingsView(){
-  return `<div class="stack settings-page"><div class="empty"><b>設定項目はまだありません</b>今後、設定が必要な項目はここにまとめます。</div></div>`;
+  return `<div class="stack settings-page">${historyView()}</div>`;
 }
 function sessTable(c, kind){
   const pre=kind==="ojt"?"o":"s", oj=kind==="ojt"?' data-ojt="1"':"";
@@ -1062,7 +1066,7 @@ function clientDetail(c){
 
 function expensesExceptMonth(){
   const f=state.exFilter;
-  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.status||ST(e)===f.status));
+  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.status||ST(e)===f.status)&&(!f.person||exOwner(e)===f.person));
 }
 const monthLabel=m=>{ const [y,mm]=String(m).split("-"); return `${y}年${Number(mm)}月`; };
 function expenseMonths(){ return [...new Set(state.expenses.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse(); }
@@ -1070,20 +1074,22 @@ function monthSummary(){
   const base=expensesExceptMonth(); const sum=a=>a.reduce((n,e)=>n+(Number(e.amount)||0),0);
   const ms=[...new Set(base.map(e=>(e.date||"").slice(0,7)).filter(Boolean))].sort().reverse();
   const rows=ms.map(m=>{ const l=base.filter(e=>(e.date||"").startsWith(m)); const un=l.filter(e=>ST(e)==="未申請"); const ap=l.filter(e=>ST(e)==="承認");
+    const per=[...new Set(l.map(exOwner))].filter(Boolean);
     return `<tr class="mrow" data-exmonth="${m}" tabindex="0">
       <td style="font-weight:600">${monthLabel(m)}</td>
       <td class="r num">${l.length}件</td>
       <td class="r num" style="font-weight:600">${yen(sum(l))}</td>
+      ${state.userKnown?`<td class="per">${per.map(id=>`<span>${esc(whoShort(id))} <b class="num">${yen(sum(l.filter(e=>exOwner(e)===id)))}</b></span>`).join("")}</td>`:""}
       <td class="r num">${un.length?`<span class="pill warn">未申請 ${un.length}件</span> ${yen(sum(un))}`:ap.length===l.length?'<span class="pill ok">すべて承認</span>':'<span class="pill ink">すべて申請済</span>'}</td>
       <td class="r"><button class="btn small" data-exmonth="${m}">この月を見る</button></td>
     </tr>`; }).join("");
   return ms.length?`<div class="tablewrap"><table class="mtable">
-    <thead><tr><th>月</th><th class="r">件数</th><th class="r">合計</th><th class="r">未申請</th><th></th></tr></thead>
+    <thead><tr><th>月</th><th class="r">件数</th><th class="r">合計</th>${state.userKnown?"<th>人ごと</th>":""}<th class="r">未申請</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>上のフォームから日付・区分・金額を入力して追加してください。</div>`;
 }
 function filteredExpenses(){
   const f=state.exFilter;
-  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.month||(e.date||"").startsWith(f.month))&&(!f.status||ST(e)===f.status))
+  return state.expenses.filter(e=>(!f.client||e.clientId===f.client)&&(!f.month||(e.date||"").startsWith(f.month))&&(!f.status||ST(e)===f.status)&&(!f.person||exOwner(e)===f.person))
     .sort((a,b)=>(b.date||"").localeCompare(a.date||""));
 }
 /* ---------- 領収書・PDFの読み取り（Claude） ---------- */
@@ -1412,6 +1418,7 @@ function expenseForm(){
       <label class="f${F("payMethod")}">支払方法<select id="ex-pay" name="payMethod">${PAY.map(x=>`<option ${e.payMethod===x?"selected":""}>${x}</option>`).join("")}</select></label>
       <label class="f${F("receipt")}">領収書<select id="ex-receipt" name="receipt"><option value="あり" ${e.receipt!=="なし"?"selected":""}>あり</option><option value="なし" ${e.receipt==="なし"?"selected":""}>なし</option></select></label>
       <label class="f">申請状況<select id="ex-status" name="status">${EXST.map(x=>`<option ${ST(e)===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      ${state.userKnown?`<label class="f">誰の経費${state.me.isOwner?`<select id="ex-user" name="userId">${personOptions(e.id?exOwner(e):(e.userId||state.me.id))}</select>`:`<input id="ex-user" value="${esc(e.id?whoShort(exOwner(e)):whoShort(state.me.id))}" disabled>`}</label>`:""}
       <label class="f">先方へ請求<select id="ex-bill" name="billable"><option value="する" ${e.billable==="する"?"selected":""}>する</option><option value="しない" ${e.billable!=="する"?"selected":""}>しない</option></select></label>
     </div>
     <label class="f">メモ<input id="ex-memo" name="memo" value="${esc(e.memo)}"></label>
@@ -1420,6 +1427,7 @@ function expenseForm(){
 }
 function stSwitch(e){
   const cur=ST(e), id=esc(e.id);
+  if(!canEditEx(e)) return `<span class="pill ${cur==="承認"?"ok":cur==="未申請"?"warn":"ink"}">${cur}</span>`;
   const b=(label,cls)=> cur===label
     ? `<button class="seg-b on ${cls}" aria-pressed="true" tabindex="-1">${label}</button>`
     : `<button class="seg-b w ${cls}" aria-pressed="false" data-exst="${id}" data-to="${label}" title="${label}にする">${label}</button>`;
@@ -1432,7 +1440,7 @@ function expensesView(){
   const months=expenseMonths();
   if(f.month && !months.includes(f.month)) f.month="";
   const picked=!!f.month;
-  const unsettled=picked?list.filter(e=>ST(e)==="未申請"):[];
+  const unsettled=picked?list.filter(e=>ST(e)==="未申請"&&canEditEx(e)):[];
   const mi=months.indexOf(f.month), older=picked?months[mi+1]:null, newer=picked&&mi>0?months[mi-1]:null;
   return `<div class="stack">
     ${expenseForm()}
@@ -1444,7 +1452,8 @@ function expensesView(){
           <button class="btn small w" data-act="settle" ${unsettled.length?"":"disabled"}>表示中を申請済にする（${unsettled.length}件）</button>
         </div>
       </div>
-      <div class="grid g3">
+      <div class="grid g4">
+        ${state.userKnown?`<label class="f">人<select id="fx-person" data-fx="person"><option value="">全員</option>${personOptions(f.person)}</select></label>`:""}
         <label class="f">研修先<select id="fx-client" data-fx="client"><option value="">すべて</option>${clientOptions(f.client)}</select></label>
         <label class="f">月<select id="fx-month" data-fx="month"><option value="">月ごとの一覧</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${monthLabel(m)}</option>`).join("")}</select></label>
         <label class="f">申請状況<select id="fx-status" data-fx="status"><option value="">すべて</option>${EXST.map(x=>`<option ${f.status===x?"selected":""}>${x}</option>`).join("")}</select></label>
@@ -1461,11 +1470,13 @@ function expensesView(){
       <div class="panel row between">
         <div class="sumcats">${byCat.map(([c,v])=>`<span>${c} <b>${yen(v)}</b></span>`).join("")||'<span class="muted">該当なし</span>'}</div>
         <div style="font-weight:600">合計 <span class="num" style="font-size:18px">${yen(total)}</span> <span class="note">${list.length}件</span></div>
+        ${state.userKnown&&!f.person&&list.length?`<div class="sumcats per" style="flex-basis:100%">${[...new Set(list.map(exOwner))].filter(Boolean).map(id=>`<span>${esc(whoShort(id))} <b>${yen(list.filter(e=>exOwner(e)===id).reduce((n,e)=>n+(Number(e.amount)||0),0))}</b></span>`).join("")}</div>`:""}
       </div>
       ${list.length?`<div class="tablewrap"><table class="extable">
-        <thead><tr><th>日付</th><th>研修先</th><th>回</th><th>区分</th><th>内容・経路</th><th>支払先</th><th class="r">金額</th><th>支払方法</th><th>領収書</th><th>請求</th><th>状況</th><th></th></tr></thead>
+        <thead><tr><th>日付</th>${state.userKnown?"<th>人</th>":""}<th>研修先</th><th>回</th><th>区分</th><th>内容・経路</th><th>支払先</th><th class="r">金額</th><th>支払方法</th><th>領収書</th><th>請求</th><th>状況</th><th></th></tr></thead>
         <tbody>${list.map(e=>`<tr>
           <td class="num">${fmtShort(e.date)}</td>
+          ${state.userKnown?`<td style="white-space:nowrap;font-weight:600">${esc(whoShort(exOwner(e)))}</td>`:""}
           <td>${e.clientId?esc(clientName(e.clientId)):'<span class="muted">共通</span>'}</td>
           <td>${e.sessionNo?esc(exSessLabel(e)):"—"}</td>
           <td>${esc(e.category)}</td>
@@ -1476,7 +1487,7 @@ function expensesView(){
           <td>${e.receipt==="なし"?'<span class="pill warn">なし</span>':'あり'}</td>
           <td>${e.billable==="する"?'<span class="pill ink">請求</span>':'—'}</td>
           <td>${stSwitch(e)}</td>
-          <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`}</td>
+          <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:canEditEx(e)?`<button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`:'<span class="note">本人のみ編集可</span>'}</td>
         </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>研修先や申請状況の条件を変えてみてください。</div>`}`}
     </section>
   </div>`;
@@ -1677,7 +1688,7 @@ document.addEventListener("keydown", ev=>{
 document.addEventListener("click", async ev=>{
   const t=ev.target.closest("button"); if(!t) return;
   if(t.dataset.exst){
-    const e=state.expenses.find(x=>x.id===t.dataset.exst); if(!e||state.readonly) return;
+    const e=state.expenses.find(x=>x.id===t.dataset.exst); if(!e||state.readonly||!canEditEx(e)) return;
     const to=t.dataset.to; if(!EXST.includes(to)) return;
     const patch = to==="承認" ? {status:"承認", settledAt:e.settledAt||todayStr(), approvedAt:todayStr()}
       : to==="申請済" ? {status:"申請済", settledAt:e.settledAt||todayStr(), approvedAt:""}
@@ -1713,6 +1724,12 @@ document.addEventListener("click", async ev=>{
     render(); toast(yes?`${n}件をカレンダーに追加しました`:`${n}件を追加しませんでした`); return;
   }
   if(act==="cancel"){ state.confirm=null; render(); return; }
+  if(act==="hist-more"){ state.histLimit+=100; render(); return; }
+  if(t.dataset.histdel && state.me.isOwner){ const [u,i]=t.dataset.histdel.split("|"); state.history[u]=(state.history[u]||[]).filter(h=>h.id!==i); render(); try{ await state.rawDb.doc(`history/${u}/log/${i}`).delete(); }catch{ toast("消せませんでした"); } return; }
+  if(act==="hist-del-all" && state.me.isOwner){ state.confirm={type:"histdel"}; render(); return; }
+  if(act==="hist-del-all-yes" && state.me.isOwner){ const l=histFiltered(); state.confirm=null; let n=0;
+    for(const h of l){ try{ await state.rawDb.doc(`history/${h.uid}/log/${h.id}`).delete(); n++; }catch{} }
+    toast(`履歴を${n}件消しました`); render(); return; }
   if(act==="cal-prev"||act==="cal-next"||act==="cal-today"){
     const t0=todayStr().slice(0,7);
     if(act==="cal-today") state.calMonth=t0;
@@ -1788,6 +1805,7 @@ document.addEventListener("click", async ev=>{
   if(act==="ocr-pick"){ $("#ocr-file")?.click(); return; }
   if(act==="ocr-stop"){ ocrCtl?.abort(); return; }
   if(act==="ocr-clear"){ state.editingExpense=null; state.ocr={}; state.trainPick=null; render(); return; }
+  if((t.dataset.exedit||t.dataset.exdel||t.dataset.exdelYes)&&!canEditEx(state.expenses.find(e=>e.id===(t.dataset.exedit||t.dataset.exdel||t.dataset.exdelYes))||{})){ toast("ほかの人の経費は直せません"); return; }
   if(t.dataset.exedit){ state.editingExpense={...state.expenses.find(e=>e.id===t.dataset.exedit)}; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(t.dataset.exdel){ state.confirm={type:"exp",id:t.dataset.exdel}; render(); return; }
   if(t.dataset.exdelYes){ const id=t.dataset.exdelYes; state.confirm=null; await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).delete()); toast("経費を削除しました"); return; }
@@ -1799,14 +1817,14 @@ document.addEventListener("click", async ev=>{
   if(t.dataset.void){ state.confirm={type:"cert",id:t.dataset.void}; render(); return; }
   if(t.dataset.voidYes){ const id=t.dataset.voidYes; state.confirm=null; await write("certificates/"+id, ()=>state.db.doc("certificates/"+id).update({voided:true, voidedAt:new Date().toISOString()})); toast("修了書を取り消しました"); return; }
   if(act==="settle"){
-    const targets=filteredExpenses().filter(e=>ST(e)==="未申請");
+    const targets=filteredExpenses().filter(e=>ST(e)==="未申請"&&canEditEx(e));
     for(const e of targets){ await write("expenses/"+e.id, ()=>state.db.doc("expenses/"+e.id).update({status:"申請済", settledAt:todayStr()})); }
     toast(`${targets.length}件を申請済にしました`); return;
   }
   if(act==="csv"||act==="copy"){
     const list=filteredExpenses();
-    const head=["日付","研修先","回","区分","内容・経路","支払先","金額","支払方法","領収書","先方請求","申請状況","メモ"];
-    const rows=list.map(e=>[e.date,e.clientId?clientName(e.clientId):"共通",exSessLabel(e),e.category,e.description,e.payee,e.amount,e.payMethod,e.receipt,e.billable,ST(e),e.memo]);
+    const head=["日付","氏名","研修先","回","区分","内容・経路","支払先","金額","支払方法","領収書","先方請求","申請状況","メモ"];
+    const rows=list.map(e=>[e.date,whoShort(exOwner(e)),e.clientId?clientName(e.clientId):"共通",exSessLabel(e),e.category,e.description,e.payee,e.amount,e.payMethod,e.receipt,e.billable,ST(e),e.memo]);
     if(act==="copy"){
       const tsv=[head,...rows].map(r=>r.map(v=>String(v??"").replace(/[\t\n]/g," ")).join("\t")).join("\n");
       try{ await navigator.clipboard.writeText(tsv); toast("コピーしました。Excelやスプレッドシートに貼り付けできます"); }catch{ toast("コピーできませんでした。CSVで保存をお使いください"); }
@@ -1825,6 +1843,7 @@ document.addEventListener("change", async ev=>{
   if(el.dataset.fx!==undefined){ state.exFilter[el.dataset.fx]=el.value; render(); return; }
   if(el.id==="ex-client"){ const form=$("#exForm"); state.editingExpense={...(state.editingExpense||{}), ...Object.fromEntries(new FormData(form)), clientId:el.value, sessionNo:"", phase:""}; render(); return; }
   if(el.dataset.certf){ state.certFilter=el.value; render(); return; }
+  if(el.dataset.hf){ state.histFilter[el.dataset.hf]=el.value; state.histLimit=100; render(); return; }
   if(el.dataset.certstf){ state.certSt=el.value; render(); return; }
   if(el.dataset.csClient){ const k=el.dataset.csClient; calEdit[k]={...(calEdit[k]||{}), clientId:el.value, no:null}; render(); return; }
   if(el.dataset.csKind){ const k=el.dataset.csKind; calEdit[k]={...(calEdit[k]||{}), clientId:calChoice(calEvents().find(e=>e.id===k)||{id:k}).clientId, kind:el.value, no:null}; render(); return; }
@@ -1880,6 +1899,8 @@ document.addEventListener("submit", async ev=>{
   { const sv=String(d.sessionNo||""); d.phase=/^o\d/.test(sv)?"ojt":""; d.sessionNo=sv?Number(sv.replace(/^o/,""))||"":""; }
   const id=(state.editingExpense&&state.editingExpense.id)||("e-"+uid());
   const prev=state.expenses.find(e=>e.id===id);
+  if(prev && !canEditEx(prev)){ toast("ほかの人の経費は直せません"); return; }
+  if(state.userKnown){ if(!(state.me.isOwner && d.userId)) d.userId = prev ? exOwner(prev) : (state.me.id||""); } else delete d.userId;
   const body={...d, createdAt: prev?prev.createdAt:new Date().toISOString()};
   await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).set(body));
   if(!prev) await trAfterAdd(d); else state.trainPick=null;
@@ -1888,7 +1909,7 @@ document.addEventListener("submit", async ev=>{
     if(q.length){ toast("経費を追加しました。次の読み取り結果を表示します"); ocrLoad(q[0], q.slice(1), state.ocr.name, "", state.ocr.total); return; }
     state.ocr={};
   }
-  const keep={date:d.date, clientId:rawClient, sessionNo:d.sessionNo, phase:d.phase};
+  const keep={date:d.date, clientId:rawClient, sessionNo:d.sessionNo, phase:d.phase, userId:d.userId};
   state.editingExpense = prev ? null : keep;
   toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
 });
@@ -2179,19 +2200,189 @@ document.addEventListener("click", async ev=>{
 document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.closest(".card-drop"); if(!z) return; ev.preventDefault(); z.classList.remove("drag"); const fs=ev.dataTransfer&&ev.dataTransfer.files; if(fs&&fs.length) bcFiles(fs); });
 document.addEventListener("paste", ev=>{ if(state.view!=="cards"||state.readonly) return; const fs=[...((ev.clipboardData&&ev.clipboardData.files)||[])].filter(f=>/^image\//.test(f.type)); if(!fs.length) return; ev.preventDefault(); bcFiles(fs); });
 
+/* ---------- 利用者（メンバー）・経費の持ち主・編集履歴 ---------- */
+// 名前は保存しない（id だけ保存し、表示のたびに user.profiles で名前にする）
+const nameReq=new Set(); let nameTimer=null;
+function needNames(ids){
+  const miss=[...new Set(ids.filter(id=>id && !(id in state.names) && !nameReq.has(id)))];
+  if(!miss.length || !state.userNs) return;
+  miss.forEach(id=>nameReq.add(id));
+  clearTimeout(nameTimer);
+  nameTimer=setTimeout(async()=>{
+    try{ const ps=await state.userNs.profiles([...nameReq].filter(id=>!(id in state.names))); Object.values(ps).forEach(p=>{ state.names[p.id]=p.name||""; }); }catch{}
+    render();
+  },30);
+}
+function whoName(id){
+  if(!id) return "（不明）";
+  if(id===state.me.id) return (state.names[id]||state.me.name||"自分")+"（自分）";
+  needNames([id]);
+  return state.names[id] || "（名前を確認中）";
+}
+function whoShort(id){ if(!id) return "（不明）"; needNames([id]); const n=id===state.me.id?(state.names[id]||state.me.name):state.names[id]; return n||"（名前不明）"; }
+// 経費の持ち主：記録がない古い経費は、アプリの持ち主のもの
+function exOwner(e){ return e.userId || state.ownerId || ""; }
+// 直せるのは自分の経費だけ（持ち主は全員分）。利用者がわからない環境では今まで通り
+function canEditEx(e){ if(!state.userKnown) return true; if(state.me.isOwner) return true; return !!state.me.id && exOwner(e)===state.me.id; }
+function peopleIds(){ return [...new Set([state.ownerId, state.me.id, ...state.members, ...state.expenses.map(e=>e.userId)].filter(Boolean))]; }
+function personOptions(sel){ const ids=peopleIds(); needNames(ids); return ids.map(id=>`<option value="${esc(id)}" ${id===sel?"selected":""}>${esc(whoShort(id))}${id===state.me.id?"（自分）":""}</option>`).join(""); }
+
+/* --- 編集履歴：書き込みの前後を比べて history/<自分のid>/log に1件ずつ残す --- */
+const HIST_KIND={clients:"研修先",expenses:"経費",certificates:"修了書",cards:"名刺",settings:"設定"};
+const HIST_ACT={add:"追加",change:"変更",delete:"削除"};
+const lastSeen={};
+const FJ={
+  clients:{name:"企業名",program:"研修名",contact:"先方担当者",trainer:"講師",totalSessions:"合計回数",venue:"会場",certPrefix:"証明書番号の頭文字",address:"住所",memo:"メモ",noCert:"修了書を出さない",ojtTotal:"OJTの回数"},
+  expenses:{date:"日付",clientId:"研修先",sessionNo:"回",phase:"研修／OJT",category:"区分",description:"内容・経路",payee:"支払先",amount:"金額",payMethod:"支払方法",receipt:"領収書",status:"申請状況",billable:"先方へ請求",memo:"メモ",userId:"誰の経費"},
+  certificates:{number:"証明書番号",certDate:"証明書の日付",recipientName:"受講者名",recipientDept:"部署",sentAt:"送付日",voided:"取消"},
+  cards:{name:"氏名",kana:"ふりがな",company:"会社名",dept:"部署",title:"役職",tel:"電話",mobile:"携帯",email:"メール",address:"住所",url:"Webサイト",memo:"メモ",clientId:"研修先"},
+  settings:{},
+};
+const SKIP_F=new Set(["createdAt","map","settledAt","approvedAt","issuedAt","voidedAt","history","notSame","imageId","updatedAt"]);
+const SESS_F={date:"日付",time:"時間",mode:"形式",trainer:"担当講師",done:"状態",memo:"内容メモ",place:"場所"};
+function hv(v,f){
+  if(f==="done") return v?"実施済":"予定";
+  if(v===true) return "はい"; if(v===false) return "いいえ";
+  if(v==null||v==="") return "（空欄）";
+  if(f==="clientId") return v==="__common"?"共通":clientName(v);
+  if(f==="amount") return yen(v);
+  const s=typeof v==="object"?JSON.stringify(v):String(v);
+  return s.length>120?s.slice(0,120)+"…":s;
+}
+function histDiff(col, a, b){
+  a=a||{}; b=b||{}; const out=[]; const names=FJ[col]||{};
+  const keys=[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>!SKIP_F.has(k));
+  for(const k of keys){
+    const x=a[k], y=b[k];
+    if(JSON.stringify(x)===JSON.stringify(y)) continue;
+    if(col==="clients" && (k==="sessions"||k==="ojtSessions")){
+      const xa=x||[], ya=y||[], n=Math.max(xa.length,ya.length), pre=k==="ojtSessions"?"OJT ":"";
+      for(let i=0;i<n;i++){ const s1=xa[i], s2=ya[i];
+        if(!s1){ out.push({f:`${pre}第${i+1}回`,from:"",to:"追加"}); continue; }
+        if(!s2){ out.push({f:`${pre}第${i+1}回`,from:"",to:"削除"}); continue; }
+        Object.keys(SESS_F).forEach(sf=>{ if(JSON.stringify(s1[sf]??"")!==JSON.stringify(s2[sf]??"")) out.push({f:`${pre}第${i+1}回の${SESS_F[sf]}`,from:hv(s1[sf],sf),to:hv(s2[sf],sf)}); });
+      }
+      continue;
+    }
+    if(col==="clients" && k==="participants"){
+      const xa=x||[], ya=y||[];
+      ya.filter(p=>!xa.some(q=>q.id===p.id)).forEach(p=>out.push({f:"受講者",from:"",to:`${p.name||""} を追加`}));
+      xa.filter(p=>!ya.some(q=>q.id===p.id)).forEach(p=>out.push({f:"受講者",from:"",to:`${p.name||""} を削除`}));
+      ya.forEach(p=>{ const q=xa.find(z=>z.id===p.id); if(q) ["name","dept","certNo","certDate"].forEach(f=>{ if((q[f]||"")!==(p[f]||"")) out.push({f:`受講者（${p.name||q.name}）の${{name:"氏名",dept:"部署",certNo:"証明書番号",certDate:"証明書の日付"}[f]}`,from:hv(q[f]),to:hv(p[f])}); }); });
+      continue;
+    }
+    if(k==="userId"){ out.push({f:names[k],from:x||"",to:y||"",who:true}); continue; }
+    out.push({f:names[k]||k, from:hv(x,k), to:hv(y,k)});
+  }
+  return out.slice(0,40);
+}
+function histLabel(col, d){
+  d=d||{};
+  if(col==="clients") return d.name||"";
+  if(col==="expenses") return `${fmtShort(d.date)} ${d.description||""} ${yen(d.amount)}`;
+  if(col==="certificates") return `No.${d.number||""} ${d.recipientName||""}`;
+  if(col==="cards") return `${d.name||""}${d.company?"（"+d.company+"）":""}`;
+  if(col==="settings") return "発行元の設定";
+  return "";
+}
+function histLog(path, before, after, action){
+  try{
+    const [col]=path.split("/"); if(!HIST_KIND[col] || !state.me.id || !state.rawDb) return;
+    const changes = action==="change" ? histDiff(col,before,after) : [];
+    if(action==="change" && !changes.length) return;
+    const entry={at:new Date().toISOString(), by:state.me.id, kind:col, action, target:path, label:histLabel(col, after||before), changes};
+    const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    state.rawDb.doc(`history/${state.me.id}/log/${id}`).set(entry).catch(()=>{});
+  }catch(e){ console.warn(e); }
+}
+function wrapDb(raw){
+  const parse=s=>s?JSON.parse(s):null;
+  return {
+    doc(p){ const r=raw.doc(p); return {
+      onSnapshot:(cb,err)=>r.onSnapshot(s=>{ if(s.exists) lastSeen[p]=JSON.stringify(s.data()); cb(s); },err),
+      get:(...a)=>r.get(...a),
+      set:async(data)=>{ const b=parse(lastSeen[p]); const res=await r.set(data); histLog(p,b,data,b?"change":"add"); lastSeen[p]=JSON.stringify(data); return res; },
+      update:async(patch)=>{ const b=parse(lastSeen[p]); const res=await r.update(patch); const a={...(b||{}),...patch}; histLog(p,b,a,"change"); lastSeen[p]=JSON.stringify(a); return res; },
+      delete:async()=>{ const b=parse(lastSeen[p]); const res=await r.delete(); histLog(p,b,null,"delete"); delete lastSeen[p]; return res; },
+    }; },
+    collection(c){ const r=raw.collection(c); return {
+      onSnapshot:(cb,err)=>r.onSnapshot(s=>{ s.docs.forEach(d=>{ lastSeen[c+"/"+d.id]=JSON.stringify(d.data()); }); cb(s); },err),
+    }; },
+  };
+}
+// 履歴の読み込み（メンバーごとに history/<id>/log を購読）
+const histSubs=new Set();
+function histSubscribe(){
+  if(!state.rawDb) return;
+  peopleIds().forEach(uid=>{
+    if(histSubs.has(uid)) return; histSubs.add(uid);
+    state.rawDb.collection(`history/${uid}/log`).onSnapshot(snap=>{
+      state.history[uid]=snap.docs.map(d=>({id:d.id, uid, ...JSON.parse(JSON.stringify(d.data()))}));
+      if(state.view==="settings") render();
+    }, ()=>{});
+  });
+}
+function histAll(){ return Object.values(state.history).flat().sort((a,b)=>String(b.at).localeCompare(String(a.at))); }
+function histFiltered(){
+  const f=state.histFilter;
+  return histAll().filter(h=>(!f.who||h.uid===f.who)&&(!f.kind||h.kind===f.kind)&&(!f.month||String(h.at).slice(0,7)===f.month));
+}
+function fmtStamp(iso){ const d=new Date(iso); if(isNaN(d)) return ""; return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; }
+function histChangeText(h){
+  if(h.action!=="change") return "";
+  return (h.changes||[]).map(c=>c.who?`${c.f}：${whoShort(c.from)} → ${whoShort(c.to)}`:(c.from===""?`${c.f}：${c.to}`:`${c.f}：${c.from} → ${c.to}`)).join("　/　");
+}
+function historyView(){
+  histSubscribe();
+  const f=state.histFilter, all=histAll(), list=histFiltered(), shown=list.slice(0,state.histLimit);
+  const months=[...new Set(all.map(h=>String(h.at).slice(0,7)))].sort().reverse();
+  const owner=state.me.isOwner;
+  const conf=state.confirm&&state.confirm.type==="histdel";
+  needNames(all.map(h=>h.uid));
+  return `<section class="panel stack" id="history">
+    <div class="row between" style="flex-wrap:wrap;gap:8px"><h2>編集履歴</h2><span class="note">誰が・いつ・何を変えたかを自動で記録しています（${all.length}件）</span></div>
+    <div class="grid g3">
+      <label class="f">人<select data-hf="who"><option value="">全員</option>${personOptions(f.who)}</select></label>
+      <label class="f">種類<select data-hf="kind"><option value="">すべて</option>${Object.entries(HIST_KIND).map(([k,v])=>`<option value="${k}" ${f.kind===k?"selected":""}>${v}</option>`).join("")}</select></label>
+      <label class="f">月<select data-hf="month"><option value="">すべて</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${monthLabel(m)}</option>`).join("")}</select></label>
+    </div>
+    ${list.length?`<div class="tablewrap"><table class="histtable">
+      <thead><tr><th>日時</th><th>誰が</th><th>種類</th><th>操作</th><th>対象</th><th>変わったところ</th>${owner?"<th></th>":""}</tr></thead>
+      <tbody>${shown.map(h=>`<tr>
+        <td class="num" style="white-space:nowrap">${fmtStamp(h.at)}</td>
+        <td style="white-space:nowrap;font-weight:600">${esc(whoShort(h.uid))}</td>
+        <td><span class="pill ink">${esc(HIST_KIND[h.kind]||h.kind)}</span></td>
+        <td><span class="pill ${h.action==="delete"?"warn":h.action==="add"?"ok":""}">${esc(HIST_ACT[h.action]||h.action)}</span></td>
+        <td class="wrap">${esc(h.label)}</td>
+        <td class="wrap hist-ch">${esc(histChangeText(h))||'<span class="muted">—</span>'}</td>
+        ${owner?`<td><button class="btn small danger w" data-histdel="${esc(h.uid+"|"+h.id)}" title="この履歴を消す" aria-label="この履歴を消す">×</button></td>`:""}
+      </tr>`).join("")}</tbody></table></div>
+      ${list.length>shown.length?`<div class="row"><button class="btn small" data-act="hist-more">さらに表示（残り ${list.length-shown.length}件）</button></div>`:""}`
+    :`<div class="empty"><b>${all.length?"条件に合う履歴がありません":"まだ履歴がありません"}</b>研修先・経費・修了書・名刺・発行元の設定を変えると、ここに残ります。</div>`}
+    ${owner&&list.length?`<div class="row">${conf?`<span class="note">表示中の条件に合う ${list.length}件 を消します。元に戻せません。</span><button class="btn small danger w" data-act="hist-del-all-yes">消す</button><button class="btn small" data-act="cancel">やめる</button>`:`<button class="btn small danger w" data-act="hist-del-all">表示中の履歴を消す（${list.length}件）</button>`}<span class="note">履歴を消せるのは、このアプリの持ち主だけです。</span></div>`:""}
+  </section>`;
+}
 /* ---------- boot ---------- */
 render();
 (async()=>{
   const cl = window.claude;
-  const db = cl && cl.use ? await cl.use("db") : null;
+  const rawDb = cl && cl.use ? await cl.use("db") : null;
   state.dbChecked=true;
-  if(!db){ render(); return; }
-  state.db=db;
+  if(!rawDb){ render(); return; }
+  const db=wrapDb(rawDb); state.rawDb=rawDb; state.db=db;
   try{ state.downloads = await cl.use("downloads"); }catch{}
   try{ state.assets = await cl.use("assets"); }catch{}
   (async()=>{ try{ const s=await cl.use("sample"); if(!s) return; const lim=await s.limits().catch(()=>null); if(lim&&lim.images){ state.sample=s; render(); } }catch{} })();
   db.doc("settings/issuer").onSnapshot(s=>{ state.settings = s.exists ? JSON.parse(JSON.stringify(s.data())) : {}; const a=document.activeElement; if(a&&a.dataset&&a.dataset.set) return; render(); }, ()=>{});
-  try{ const u=await cl.use("user"); if(u){ const w=await u.can("data.write"); if(w===false){ state.readonly=true; setStatus("閲覧のみの権限で開いています。編集はできません。","info"); } } }catch{}
+  try{ const u=await cl.use("user"); if(u){
+    state.userNs=u; state.userKnown=true;
+    const me=await u.me(); state.me={id:me.id||null, name:me.name||"", isOwner:!!me.isOwner}; if(me.id) state.names[me.id]=me.name||"";
+    const w=await u.can("data.write"); if(w===false){ state.readonly=true; setStatus("閲覧のみの権限で開いています。編集はできません。","info"); }
+    // アプリの持ち主（古い経費の持ち主として使う）とメンバーの記録
+    let ownerSet=false, memberSet=false;
+    rawDb.doc("meta/owner").onSnapshot(s=>{ state.ownerId=s.exists?String((s.data()||{}).id||""):""; if(state.me.isOwner&&state.me.id&&state.ownerId!==state.me.id&&!ownerSet&&!state.readonly){ ownerSet=true; rawDb.doc("meta/owner").set({id:state.me.id}).catch(()=>{}); } render(); }, ()=>{});
+    rawDb.collection("members").onSnapshot(s=>{ state.members=s.docs.map(d=>d.id); if(state.me.id&&!state.readonly&&!memberSet&&!state.members.includes(state.me.id)){ memberSet=true; rawDb.doc("members/"+state.me.id).set({joinedAt:new Date().toISOString()}).catch(()=>{}); } if(state.view==="settings") histSubscribe(); render(); }, ()=>{});
+  } }catch{}
   const timer=setTimeout(()=>{ if(!(state.ready.c&&state.ready.e&&state.ready.k)) setStatus("データにまだ接続できません。通信状況を確認してください。"); },10000);
   const done=()=>{ if(state.ready.c&&state.ready.e&&state.ready.k){ clearTimeout(timer); if(!state.readonly) setStatus(null); } };
   const sub=(col,key,target)=>db.collection(col).onSnapshot(snap=>{
