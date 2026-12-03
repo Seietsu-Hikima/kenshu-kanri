@@ -123,6 +123,13 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .seg-b.s-ok:not(.on):hover,.seg-b.s-ok:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
 .seg-b.on{cursor:default}
 .nav-item{position:relative}
+.set-menu{display:flex;flex-direction:column;gap:8px;max-width:640px}
+.set-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;font:inherit;color:var(--fg);cursor:pointer;box-shadow:var(--shadow)}
+.set-item:hover{border-color:var(--ink)}
+.set-item svg{width:26px;height:26px;flex:none;stroke:var(--ink);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.set-txt{display:flex;flex-direction:column;gap:2px;flex:1}
+.set-txt b{font-size:15px}
+.set-arrow{font-size:22px;color:var(--muted)}
 .histtable td{vertical-align:top;font-size:13px}
 .hist-ch{min-width:260px;max-width:520px;color:var(--fg)}
 td.per{font-size:12px}
@@ -579,6 +586,7 @@ function render(){
   $("#pageTitle").textContent = state.view==="settings"?"設定":state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="cards"?"名刺を管理する":state.view==="clients"?"研修先を管理する":"ホーム";
   const cr=$("#crumb"); cr.textContent=TT[state.view]; cr.parentElement.querySelectorAll(".x").forEach(n=>n.remove());
   if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
+  if(state.view==="settings"&&state.settingsPage==="history"){ const s2=document.createElement("span"); s2.className="x"; s2.textContent="編集履歴"; cr.after(s2); }
   $("#todayLabel").textContent = fmtDate(todayStr());
   const v=$("#view");
   const ae=document.activeElement, fid=ae&&ae.id&&v.contains(ae)?ae.id:null;
@@ -951,7 +959,18 @@ function miniMap(c, a){
 }
 /* ---------- 設定 ---------- */
 function settingsView(){
-  return `<div class="stack settings-page">${historyView()}</div>`;
+  if(state.settingsPage==="history") return `<div class="stack settings-page">
+    <div class="row"><button class="btn small" data-setpage="">← 設定に戻る</button></div>
+    ${historyView()}</div>`;
+  const n=histAll().length; histSubscribe();
+  return `<div class="stack settings-page">
+    <div class="set-menu">
+      <button class="set-item" data-setpage="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span class="set-txt"><b>編集履歴</b><span class="note">誰が・いつ・何を変えたかの記録${n?`（${n}件）`:""}</span></span>
+        <span class="set-arrow" aria-hidden="true">›</span>
+      </button>
+    </div></div>`;
 }
 function sessTable(c, kind){
   const pre=kind==="ojt"?"o":"s", oj=kind==="ojt"?' data-ojt="1"':"";
@@ -1698,7 +1717,8 @@ document.addEventListener("click", async ev=>{
     return;
   }
   if(t.dataset.exmonth!==undefined){ state.exFilter.month=t.dataset.exmonth; render(); return; }
-  if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; if(state.view==="home") state.selected=null; render(); return; }
+  if(t.dataset.setpage!==undefined){ state.settingsPage=t.dataset.setpage; state.confirm=null; render(); window.scrollTo({top:0}); return; }
+  if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; state.settingsPage=""; if(state.view==="home") state.selected=null; render(); return; }
   if(t.dataset.open){
     // ホームのカードはホームの中で開閉、それ以外（次の予定の「開く」など）は研修先画面へ
     const stay = state.view==="home" && t.classList.contains("client");
