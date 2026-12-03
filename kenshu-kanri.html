@@ -49,6 +49,24 @@ h3{font-size:15px}
 .nav-item[aria-selected="true"]{background:var(--ink-soft);color:var(--ink)}
 .side .foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
 .foot-note{padding:0 4px}
+.train{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.tr-h{font-size:14px}
+.tr-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tr-row input{width:170px;flex:0 1 170px}
+.tr-row .tr-off{opacity:.45;pointer-events:none}
+.tr-favs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tr-fav{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--surface-2);font-size:12px;overflow:hidden}
+.tr-fav button{border:0;background:none;font:inherit;font-size:12px;color:var(--ink);padding:4px 9px;cursor:pointer;font-weight:600}
+.tr-fav button+button{border-left:1px solid var(--line)}
+.tr-fav button:hover{background:var(--ink-soft)}
+.tr-fav .tr-amt{padding:4px 8px;color:var(--muted);border-left:1px solid var(--line)}
+.tr-fav .tr-x{color:var(--muted);font-weight:400;padding:4px 8px}
+.tr-cands{display:flex;flex-direction:column;gap:6px}
+.tr-cand{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.tr-save{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer}
+.tr-save input{width:auto}
+.tr-back{flex-wrap:wrap}
+@media (max-width:560px){.tr-row input{flex:1 1 40%;width:auto}}
 .bc-edit{display:flex;gap:18px;align-items:flex-start}
 .bc-pic{width:220px;flex:none;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .bc-pic img{width:100%;border:1px solid var(--line);border-radius:6px;background:#fff}
@@ -379,7 +397,7 @@ const EXST = ["未申請","申請済","承認"];
 // 以前の表記（未精算・申請中・精算済）も新しい表記に読み替える
 const ST = e => ({"未精算":"未申請","申請中":"申請済","精算済":"申請済"})[e&&e.status] || (e&&e.status) || "未申請";
 
-const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false, cards:[], cardQ:{q:"",client:""}, cardDraft:null, cardOcr:{}, cardFileQ:[], cardTotal:0 };
+const state = { view:"home", clients:[], expenses:[], certs:[], selected:null, db:null, downloads:null, ready:{c:false,e:false,k:false}, readonly:false, exFilter:{client:"",month:"",status:""}, confirm:null, editingExpense:null, settings:{}, assets:null, certPreview:null, certFilter:"", exporting:false, cards:[], cardQ:{q:"",client:""}, cardDraft:null, cardOcr:{}, cardFileQ:[], cardTotal:0, routes:[], train:{from:"",to:"",list:[],msg:null}, trainPick:null, trainReturn:null };
 
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2400); }
 function setStatus(msg, kind){ const s=$("#status"); if(!msg){s.hidden=true;return;} s.className="banner"+(kind?" "+kind:""); s.textContent=msg; s.hidden=false; }
@@ -1020,7 +1038,7 @@ function ocrLoad(x, rest, name, note, total){
   if(x.date){ const hits=[]; state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(s.date===x.date) hits.push([c.id,s.no]); }));
     if(hits.length===1){ base.clientId=hits[0][0]; base.sessionNo=hits[0][1]; filled.push("clientId","sessionNo"); } }
   if(!base.clientId && cur.clientId){ base.clientId=cur.clientId; base.sessionNo=cur.sessionNo||""; }
-  state.editingExpense=base;
+  state.editingExpense=base; state.trainPick=null; state.trainReturn=null;
   const pos = total>1 ? `（${total}件中${total-rest.length}件目）` : "";
   state.ocr={kind:"ok", filled, queue:rest, name, total,
     msg:`「${name}」から読み取りました${pos}。色の付いた欄を確認・修正して「経費を追加」を押してください。`+(note?` 確認してほしい点：${note}`:"")};
@@ -1075,6 +1093,133 @@ document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.clo
 document.addEventListener("paste", ev=>{ if(state.view!=="expenses"||!state.sample) return; const a=document.activeElement; if(a&&/INPUT|TEXTAREA/.test(a.tagName)) return; const f=ev.clipboardData&&ev.clipboardData.files[0]; if(f){ ev.preventDefault(); ocrRun(f); } });
 document.addEventListener("change", ev=>{ if(ev.target.id!=="ocr-file") return; const f=ev.target.files[0]; ev.target.value=""; if(f) ocrRun(f); });
 
+/* ---------- 在来線（領収書なし）の運賃候補・よく使う区間 ---------- */
+const trStation=s=>String(s||"").trim().replace(/駅$/,"").slice(0,30);
+const trLink=(f,t)=>`https://transit.yahoo.co.jp/search/result?from=${encodeURIComponent(f)}&to=${encodeURIComponent(t)}`;
+function trPrompt(f,t){
+  return `日本の在来線（JR・私鉄・地下鉄・路面電車）で「${f}」駅から「${t}」駅へ行く、一般的な経路を最大3件、次の形のJSONだけで答えてください。
+
+{"routes":[{"route":"経路の短い説明（例：JR山陽本線）","company":"運賃を受け取る会社（例：JR西日本。2社以上なら「・」でつなぐ）","ic":330,"ticket":330,"minutes":17,"transfers":0}],"note":""}
+
+決まり:
+- 新幹線・特急・グリーン車など料金のかかる列車は使わない（普通・快速だけ）。
+- 運賃は大人1人・片道。ic はICカード運賃、ticket はきっぷの運賃（円・数字のみ）。分からない値は null。
+- 安い順・速い順など、違いのある経路を選ぶ。同じ経路を重ねない。
+- 駅名が見つからない、同じ名前の駅が複数あって決められないときは routes を空にし、note に理由を日本語1文で。
+- 今日は ${todayStr()}。`;
+}
+function trNormalize(r){
+  if(!r||typeof r!=="object") return null;
+  const n=v=>{ const x=Math.round(Number(String(v??"").replace(/[^\d.]/g,""))); return x>0&&x<100000?x:null; };
+  const o={route:String(r.route||"").trim().slice(0,60), company:String(r.company||"").trim().slice(0,40), ic:n(r.ic), ticket:n(r.ticket), minutes:n(r.minutes), transfers:Number.isFinite(Number(r.transfers))?Number(r.transfers):null};
+  if(!o.ic&&!o.ticket) return null; if(!o.route) o.route="在来線";
+  return o;
+}
+let trCtl=null;
+async function trSearch(){
+  const t=state.train; t.from=trStation(t.from); t.to=trStation(t.to);
+  if(!t.from||!t.to){ toast("出発駅と到着駅を入れてください"); $(t.from?"#tr-to":"#tr-from")?.focus(); return; }
+  if(t.from===t.to){ toast("出発駅と到着駅が同じです"); return; }
+  if(!state.sample){ t.msg={kind:"err",text:"この画面ではClaudeによる候補が使えません。「乗換案内で確認」で調べて、金額を入れてください。"}; render(); return; }
+  t.busy=true; t.list=[]; t.msg={kind:"busy",text:`${t.from} → ${t.to} の経路を調べています…`}; render();
+  trCtl=new AbortController();
+  try{
+    const res=await state.sample.json(trPrompt(t.from,t.to),{signal:trCtl.signal, cache:true});
+    t.list=(Array.isArray(res&&res.routes)?res.routes:[]).map(trNormalize).filter(Boolean).slice(0,3);
+    t.key=t.from+"|"+t.to;
+    const note=res&&typeof res.note==="string"?res.note.trim():"";
+    t.msg=t.list.length?{kind:"ok",text:"金額はClaudeによる目安です。「乗換案内で確認」で確かめてから選んでください。"+(note?" "+note:"")}
+      :{kind:"err",text:(note||"経路が見つかりませんでした。")+" 駅名を確かめるか、「乗換案内で確認」で調べてください。"};
+  }catch(e){
+    if(e&&e.code==="cancelled") t.msg=null;
+    else { if(e&&["not_granted","sampling_disabled","not_declared"].includes(e.code)) state.sample=null; t.msg={kind:"err",text:(OCR_ERR[e&&e.code]||"候補を出せませんでした。")+" 「乗換案内で確認」で調べてください。"}; }
+  }finally{ t.busy=false; trCtl=null; render(); }
+}
+// 経費の欄に入れる（dir：往路／復路）
+function trFill(p){
+  const form=$("#exForm"); const cur=form?Object.fromEntries(new FormData(form)):{};
+  const desc=`${p.line?p.line+" ":""}${p.from}→${p.to}（${p.dir}）`;
+  state.editingExpense={...(state.editingExpense||{}), ...cur, category:"交通費", description:desc, payee:p.company||cur.payee||"", amount:p.amount||"", receipt:"なし",
+    payMethod:cur.payMethod||"立替（現金）", memo:p.fare&&p.amount?`${p.fare}運賃`:(cur.memo||"")};
+  state.trainPick=p; state.trainReturn=null;
+  state.ocr={kind:"ok", filled:["category","description","payee","amount","receipt"], queue:[], name:"在来線", total:1,
+    msg:p.amount?`「${p.from}→${p.to}（${p.dir}）」を入れました。内容を確認して「経費を追加」を押してください。`:`「${p.from}→${p.to}（${p.dir}）」を入れました。金額を入れて「経費を追加」を押してください。`};
+  render(); $(p.amount?"#exForm":"#ex-amount")?.scrollIntoView({behavior:"smooth",block:"center"}); if(!p.amount) $("#ex-amount")?.focus({preventScroll:true});
+}
+function trRouteOf(f,t,line){ return state.routes.find(r=>(r.from===f&&r.to===t||r.from===t&&r.to===f)&&(r.line||"")===(line||"")); }
+// 経費を追加したあと：よく使う区間に保存し、往路なら復路の入力を案内
+async function trAfterAdd(d){
+  const p=state.trainPick; state.trainPick=null; if(!p) return;
+  const amount=Math.round(Number(d.amount)||0);
+  if(state.trainSaveRoute!==false && amount>0 && state.db){
+    const ex=trRouteOf(p.from,p.to,p.line);
+    const body={from:ex?ex.from:p.from, to:ex?ex.to:p.to, line:p.line||"", company:d.payee||p.company||"", amount, fare:p.fare||"", clientId:d.clientId||(ex&&ex.clientId)||"", usedAt:new Date().toISOString(), count:((ex&&ex.count)||0)+1};
+    const id=ex?ex.id:"r-"+uid();
+    if(ex) Object.assign(ex,body); else state.routes.push({id,...body});
+    try{ await write("routes/"+id, ()=>state.db.doc("routes/"+id).set(body)); }catch{}
+  }
+  if(p.dir==="往路") state.trainReturn={...p, amount:amount||p.amount, company:d.payee||p.company, dir:"復路", from:p.to, to:p.from};
+}
+function trainZone(){
+  const t=state.train;
+  const cid=(state.editingExpense||{}).clientId||"";
+  const routes=[...state.routes].sort((a,b)=>((b.clientId===cid&&cid)?1:0)-((a.clientId===cid&&cid)?1:0) || String(b.usedAt||"").localeCompare(String(a.usedAt||""))).slice(0,12);
+  const yen0=v=>v?yen(v):"—";
+  const cands=t.list&&t.list.length&&t.key===trStation(t.from)+"|"+trStation(t.to)?`<div class="tr-cands">${t.list.map((r,i)=>{
+    const same=r.ic&&r.ticket&&r.ic===r.ticket;
+    const btn=(fare,v)=>v?`<button type="button" class="btn small" data-tr="pick" data-i="${i}" data-fare="${fare}">${same?"":fare+" "}${yen(v)}</button>`:"";
+    return `<div class="tr-cand"><div style="min-width:0"><b>${esc(r.route)}</b><div class="note">${esc(r.company)}${r.minutes?` ・約${r.minutes}分`:""}${r.transfers!=null?` ・乗換${r.transfers}回`:""}</div></div>
+      <div class="row" style="gap:6px">${same?btn("IC",r.ic):btn("IC",r.ic)+btn("きっぷ",r.ticket)}</div></div>`; }).join("")}</div>`:"";
+  return `<div class="train">
+    <div class="row between"><b class="tr-h">在来線（領収書なし）</b><span class="note">駅名を入れると、経路と運賃の候補を出します</span></div>
+    ${routes.length?`<div class="tr-favs"><span class="note">よく使う区間</span>${routes.map(r=>`<span class="tr-fav">
+      <button type="button" data-tr="fav" data-id="${esc(r.id)}" data-dir="go" title="${esc(r.from)}→${esc(r.to)} を往路として入力">${esc(r.from)}→${esc(r.to)}</button>
+      <button type="button" data-tr="fav" data-id="${esc(r.id)}" data-dir="back" title="${esc(r.to)}→${esc(r.from)} を復路として入力">${esc(r.to)}→${esc(r.from)}</button>
+      <span class="tr-amt">${yen0(r.amount)}${r.line?`・${esc(r.line)}`:""}</span>
+      <button type="button" class="tr-x" data-tr="favdel" data-id="${esc(r.id)}" aria-label="${esc(r.from)}⇄${esc(r.to)} をよく使う区間から外す" title="よく使う区間から外す">×</button></span>`).join("")}</div>`:""}
+    <div class="tr-row">
+      <input id="tr-from" data-trf="from" value="${esc(t.from)}" placeholder="出発駅（例：岡山）" aria-label="出発駅" autocomplete="off">
+      <button type="button" class="btn small" data-tr="swap" aria-label="出発駅と到着駅を入れ替える" title="入れ替える">⇄</button>
+      <input id="tr-to" data-trf="to" value="${esc(t.to)}" placeholder="到着駅（例：倉敷）" aria-label="到着駅" autocomplete="off">
+      ${state.sample?`<button type="button" class="btn small primary" data-tr="search" ${t.busy?"disabled":""}>候補を出す</button>`:""}
+      <a id="tr-link" class="btn small${trStation(t.from)&&trStation(t.to)?"":" tr-off"}" href="${esc(trLink(trStation(t.from),trStation(t.to)))}" target="_blank" rel="noopener">乗換案内で確認</a>
+      <button type="button" class="btn small" data-tr="manual" title="候補を使わず、金額を自分で入れます">金額を自分で入れる</button>
+    </div>
+    ${t.msg?`<div class="ocr-msg ${t.msg.kind}" role="status">${t.msg.kind==="busy"?'<span class="ocr-spin" aria-hidden="true"></span>':""}<span>${esc(t.msg.text)}</span>${t.busy?'<button type="button" class="btn small" data-tr="stop">中止</button>':""}</div>`:""}
+    ${cands}
+    <label class="tr-save"><input type="checkbox" id="tr-save" ${state.trainSaveRoute!==false?"checked":""}> 追加した区間を「よく使う区間」に保存する</label>
+  </div>`;
+}
+function trainReturnBar(){
+  const r=state.trainReturn; if(!r) return "";
+  return `<div class="ocr-msg ok tr-back" role="status"><span>往路を追加しました。復路（${esc(r.from)}→${esc(r.to)}${r.amount?"・"+yen(r.amount):""}）も入力しますか？</span>
+    <button type="button" class="btn small primary" data-tr="back">復路を入力</button><button type="button" class="btn small" data-tr="noback">いいえ</button></div>`;
+}
+document.addEventListener("input", ev=>{ const el=ev.target; if(!el.dataset||!el.dataset.trf) return; const t=state.train; t[el.dataset.trf]=el.value;
+  const a=$("#tr-link"); if(a){ const f=trStation(t.from), to=trStation(t.to); a.href=trLink(f,to); a.classList.toggle("tr-off",!(f&&to)); } });
+document.addEventListener("change", ev=>{ const el=ev.target; if(el.id==="tr-save") state.trainSaveRoute=el.checked;
+ });
+document.addEventListener("keydown", ev=>{ const el=ev.target; if(ev.key!=="Enter"||!el.dataset||!el.dataset.trf) return; ev.preventDefault();
+  if(el.dataset.trf==="from"&&!state.train.to){ $("#tr-to")?.focus(); return; } if(state.sample) trSearch(); });
+document.addEventListener("click", async ev=>{
+  const b=ev.target.closest("button[data-tr]"); if(!b) return;
+  const a=b.dataset.tr, t=state.train;
+  if(a==="stop"){ trCtl?.abort(); return; }
+  if(state.readonly) return;
+  if(a==="swap"){ [t.from,t.to]=[t.to,t.from]; render(); return; }
+  if(a==="search"){ await trSearch(); return; }
+  if(a==="pick"){ const r=t.list[Number(b.dataset.i)]; if(!r) return; const fare=b.dataset.fare; const amount=fare==="きっぷ"?r.ticket:(r.ic||r.ticket);
+    trFill({from:trStation(t.from), to:trStation(t.to), line:r.route, company:r.company, amount, fare:(r.ic&&r.ticket&&r.ic===r.ticket)?"":fare, dir:"往路"}); return; }
+  if(a==="manual"){ const f=trStation(t.from), to=trStation(t.to); if(!f||!to){ toast("出発駅と到着駅を入れてください"); $(f?"#tr-to":"#tr-from")?.focus(); return; }
+    trFill({from:f, to, line:"", company:"", amount:"", fare:"", dir:"往路"}); return; }
+  if(a==="fav"){ const r=state.routes.find(x=>x.id===b.dataset.id); if(!r) return; const go=b.dataset.dir==="go";
+    trFill({from:go?r.from:r.to, to:go?r.to:r.from, line:r.line, company:r.company, amount:r.amount, fare:r.fare, dir:go?"往路":"復路"}); return; }
+  if(a==="favdel"){ const r=state.routes.find(x=>x.id===b.dataset.id); if(!r) return; state.routes=state.routes.filter(x=>x.id!==r.id); render();
+    try{ await write("routes/"+r.id, ()=>state.db.doc("routes/"+r.id).delete()); toast(`${r.from}⇄${r.to} をよく使う区間から外しました`); }catch{} return; }
+  if(a==="back"){ const r=state.trainReturn; if(r) trFill(r); return; }
+  if(a==="noback"){ state.trainReturn=null; render(); return; }
+});
+
 function expenseForm(){
   const e = state.editingExpense || {};
   const c = state.clients.find(c=>c.id===e.clientId);
@@ -1082,7 +1227,7 @@ function expenseForm(){
   const F = k => (!e.id && o.kind==="ok" && (o.filled||[]).includes(k)) ? " filled" : "";
   return `<form class="panel stack" id="exForm">
     <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:o.kind==="ok"?`<button type="button" class="btn small" data-act="ocr-clear">読み取り結果を消す</button>`:""}</div>
-    ${!e.id?ocrZone():""}
+    ${!e.id?trainReturnBar()+ocrZone()+trainZone():""}
     <div class="grid g4">
       <label class="f${F("date")}">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||todayStr())}" required></label>
       <label class="f${F("clientId")}">研修先<select id="ex-client" name="clientId"><option value="">（研修先なし・共通）</option>${clientOptions(e.clientId)}</select></label>
@@ -1440,10 +1585,10 @@ document.addEventListener("click", async ev=>{
     if(s.done && !s.date) s.date=todayStr();
     render(); await saveClient(c); await maybeIssue(c); return;
   }
-  if(act==="ex-cancel"){ state.editingExpense=null; render(); return; }
+  if(act==="ex-cancel"){ state.editingExpense=null; state.trainPick=null; render(); return; }
   if(act==="ocr-pick"){ $("#ocr-file")?.click(); return; }
   if(act==="ocr-stop"){ ocrCtl?.abort(); return; }
-  if(act==="ocr-clear"){ state.editingExpense=null; state.ocr={}; render(); return; }
+  if(act==="ocr-clear"){ state.editingExpense=null; state.ocr={}; state.trainPick=null; render(); return; }
   if(t.dataset.exedit){ state.editingExpense={...state.expenses.find(e=>e.id===t.dataset.exedit)}; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(t.dataset.exdel){ state.confirm={type:"exp",id:t.dataset.exdel}; render(); return; }
   if(t.dataset.exdelYes){ const id=t.dataset.exdelYes; state.confirm=null; await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).delete()); toast("経費を削除しました"); return; }
@@ -1527,6 +1672,7 @@ document.addEventListener("submit", async ev=>{
   const prev=state.expenses.find(e=>e.id===id);
   const body={...d, createdAt: prev?prev.createdAt:new Date().toISOString()};
   await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).set(body));
+  if(!prev) await trAfterAdd(d); else state.trainPick=null;
   if(!prev && state.ocr && state.ocr.kind==="ok"){
     const q=state.ocr.queue||[];
     if(q.length){ toast("経費を追加しました。次の読み取り結果を表示します"); ocrLoad(q[0], q.slice(1), state.ocr.name, "", state.ocr.total); return; }
@@ -1847,6 +1993,7 @@ render();
     render();
   }, err=>{ state.ready[key]=true; setStatus("データの読み込みが止まりました。ページを開き直してください。"); render(); });
   sub("clients","c","clients"); sub("expenses","e","expenses"); sub("certificates","k","certs");
+  db.collection("routes").onSnapshot(snap=>{ state.routes=snap.docs.map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))})); if(state.view==="expenses"){ const a=document.activeElement; if(a&&a.dataset&&(a.dataset.trf||a.form)) return; render(); } }, ()=>{});
   db.collection("cards").onSnapshot(snap=>{ state.cards=snap.docs.map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))}));
     const a=document.activeElement; if(a && a.closest && a.closest("#view") && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && state.view==="cards" && snap.metadata.hasPendingWrites) return;
     if(state.view==="cards") render(); }, ()=>{});
