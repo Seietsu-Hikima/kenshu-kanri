@@ -441,7 +441,9 @@ function ojtProgress(c){ return ojtOn(c) ? progOf(c.ojtSessions, c.ojtTotal) : n
 function sessList(c, kind){ return (kind==="ojt" ? c.ojtSessions : c.sessions) || []; }
 function sLabel(kind, no){ return (kind==="ojt"?"OJT ":"")+"第"+no+"回"; }
 // 研修もOJTもすべて終わったか
-function finished(c){ const o=ojtProgress(c); return progress(c).complete && (!o || o.complete); }
+// 研修の回がない研修先（OJTだけ）
+function hasTraining(c){ return (c.sessions||[]).length>0; }
+function finished(c){ const o=ojtProgress(c); return (hasTraining(c)?progress(c).complete:true) && (!o || o.complete); }
 // 研修・OJTを通じた次の予定（日付のある近い回 → 日付未定の回）
 function nextAny(c){
   const t=todayStr(), all=[];
@@ -640,7 +642,7 @@ function calChoice(e){
   const auto=matchClient(e.summary);
   const clientId = ed.clientId || (auto?auto.id:"__new");
   const c = state.clients.find(x=>x.id===clientId);
-  const kind = ed.kind || (/OJT/i.test(z2h(e.summary||""))?"ojt":"train");
+  const kind = ed.kind || ((/OJT/i.test(z2h(e.summary||"")) || (c && !hasTraining(c) && ojtOn(c)))?"ojt":"train");
   let no = ed.no || parseNo(e.summary);
   if(!no && c){ const ss=sessList(c,kind); const same=ss.find(s=>s.date===w.date); const free=ss.find(s=>!s.done&&!s.date); no = same?same.no : free?free.no : Math.min(12, ss.length+1); }
   if(!no) no=1;
@@ -710,7 +712,7 @@ async function calDecide(eventId, yes){
       const name=String(ch.name||"").trim()||"新しい研修先";
       const total = no<=4?4:no<=6?6:no;
       const s=z2h(e.summary);
-      c={id:"c-"+uid(), name, program:/OJT/i.test(s)?"OJT":/アフター/.test(s)?"アフター研修":"", contact:"", trainer:"", venue:e.location||"", certPrefix:"", participants:[], memo:"Googleカレンダーから追加", totalSessions:total, sessions:newSessions(total), createdAt:new Date().toISOString()};
+      c={id:"c-"+uid(), name, program:/OJT/i.test(s)?"OJT":/アフター/.test(s)?"アフター研修":"", contact:"", trainer:"", venue:e.location||"", certPrefix:"", participants:[], memo:"Googleカレンダーから追加", totalSessions:ch.kind==="ojt"?0:total, sessions:ch.kind==="ojt"?[]:newSessions(total), createdAt:new Date().toISOString()};
       state.clients.push(c); created=true;
     }
     let sess;
@@ -830,7 +832,7 @@ function clientListHTML(selId){
 }
 function clientCard(c){
   const p=progress(c); const pend=pendingPeople(c); const o=ojtProgress(c); const fin=finished(c); const n=nextAny(c);
-  const right = !fin && o && p.complete ? `<span class="num" style="font-weight:600">OJT ${o.done}/${o.total}回</span>` : fin ? (!pend.length?`<span class="stamp" title="修了書 ${certsOf(c.id).length}件発行済">修了</span>`:`<span class="pill seal">修了書 未発行${pend[0]?" "+pend.length+"名":""}</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
+  const right = !fin && o && (p.complete||!hasTraining(c)) ? `<span class="num" style="font-weight:600">OJT ${o.done}/${o.total}回</span>` : fin ? (!pend.length?`<span class="stamp" title="修了書 ${certsOf(c.id).length}件発行済">修了</span>`:`<span class="pill seal">修了書 未発行${pend[0]?" "+pend.length+"名":""}</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
   return `<button class="client${fin?" ended":""}" data-open="${esc(c.id)}" aria-current="${state.selected===c.id}">
     <div><div class="name">${esc(c.name)}</div></div>
     <div>${right}</div>
@@ -945,7 +947,7 @@ function clientDetail(c){
   const confirming = state.confirm && state.confirm.type==="client" && state.confirm.id===c.id;
   return `<div class="panel accent stack" data-client="${esc(c.id)}">
     <div class="row between">
-      <div class="stack" style="gap:8px"><div class="row"><span class="pill solid">${stageOf(c)}</span>${ojtOn(c)?`<span class="pill ojt">OJTあり</span>`:""}${c.program?`<span class="pill ink">${esc(c.program)}</span>`:""}</div><h2 style="font-size:22px">${esc(c.name)}</h2><div class="note">${pips(p.done,p.total)} <span class="num">${p.done}/${p.total}回 実施済</span></div></div>
+      <div class="stack" style="gap:8px"><div class="row"><span class="pill solid">${stageOf(c)}</span>${ojtOn(c)?`<span class="pill ojt">OJTあり</span>`:""}${c.program?`<span class="pill ink">${esc(c.program)}</span>`:""}</div><h2 style="font-size:22px">${esc(c.name)}</h2><div class="note">${hasTraining(c)?`${pips(p.done,p.total)} <span class="num">${p.done}/${p.total}回 実施済</span>`:`研修なし（OJTのみ）`}</div></div>
       ${p.complete?(pend.length?`<button class="btn primary w" data-act="issue">修了書を発行（${pend.length}名）</button>`:!namedPeople(c).length?`<div class="row"><span class="stamp">修了</span><span class="note">受講者を登録すると修了書を発行できます</span></div>`:`<div class="row"><span class="stamp">修了</span><span class="note">修了書 ${issuedN}件 発行済</span></div>`):`<span class="pill ink">次回 ${nextAny(c)?`${sLabel(nextAny(c).kind,nextAny(c).s.no)} ${fmtShort(nextAny(c).s.date)}`:"—"}</span>`}
     </div>
     <div class="grid g2">
@@ -954,7 +956,7 @@ function clientDetail(c){
       <label class="f">先方担当者<input id="c-contact" data-cf="contact" value="${esc(c.contact)}" placeholder="例：人事部 山田様"></label>
       <label class="f">講師<input id="c-trainer" data-cf="trainer" value="${esc(c.trainer)}"></label>
       <label class="f">合計回数
-        <select id="c-total" data-cf="totalSessions">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}" ${Number(c.totalSessions)===n?"selected":""}>${n}回</option>`).join("")}</select></label>
+        <select id="c-total" data-cf="totalSessions"><option value="0" ${!hasTraining(c)?"selected":""}>なし（OJTのみ）</option>${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}" ${Number(c.totalSessions)===n?"selected":""}>${n}回</option>`).join("")}</select></label>
       <label class="f">会場<input id="c-venue" data-cf="venue" value="${esc(c.venue)}" placeholder="例：先方本社"></label>
       <div class="f" style="font-size:12px;color:var(--muted);font-weight:500;display:flex;flex-direction:column;gap:4px">実施形式（証明書に記載）
         <div style="font-size:14px;color:var(--fg);font-weight:600;min-height:36px;display:flex;align-items:center">${clientFormat(c)?esc(clientFormat(c)):'<span class="muted" style="font-weight:400">空欄（回の形式が未入力）</span>'}</div>
@@ -999,8 +1001,8 @@ function clientDetail(c){
 
     <div>
       <h3 style="margin-bottom:8px">研修の日程</h3>
-      ${sessTable(c,"train")}
-      <p class="note" style="margin:6px 0 0">形式は「対面」「オンライン」と明記されているときだけ自動で入り、それ以外は空欄です。スイッチで手動でも選べます（選んでいる方をもう一度押すと空欄に戻ります）。全${p.total}回が「実施済」になると、氏名が入っている受講者の修了書が自動で発行されます。</p>
+      ${!hasTraining(c)?`<p class="note" style="margin:0">この研修先は研修がなく、OJTだけです。研修も行う場合は、上の「合計回数」で回数を選んでください。</p>`:`${sessTable(c,"train")}
+      <p class="note" style="margin:6px 0 0">形式は「対面」「オンライン」と明記されているときだけ自動で入り、それ以外は空欄です。スイッチで手動でも選べます（選んでいる方をもう一度押すと空欄に戻ります）。全${p.total}回が「実施済」になると、氏名が入っている受講者の修了書が自動で発行されます。</p>`}
     </div>
     ${ojtSection(c)}
 
@@ -1339,6 +1341,7 @@ function exSessOptions(c,e){
   const opt=(kind,s)=>{ const v=(kind==="ojt"?"o":"")+s.no; return `<option value="${v}" ${cur===v?"selected":""}>${sLabel(kind,s.no)}${s.date?" "+fmtShort(s.date):""}</option>`; };
   const tr=(c.sessions||[]).map(s=>opt("train",s)).join("");
   if(!ojtOn(c)) return tr;
+  if(!tr) return c.ojtSessions.map(s=>opt("ojt",s)).join("");
   return `<optgroup label="研修">${tr}</optgroup><optgroup label="OJT">${c.ojtSessions.map(s=>opt("ojt",s)).join("")}</optgroup>`;
 }
 function expenseForm(){
