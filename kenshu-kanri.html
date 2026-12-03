@@ -83,6 +83,13 @@ h3{font-size:15px}
 .bc-pair{border-top:1px solid var(--line);padding-top:8px}
 .bc-chk{display:inline-flex;align-items:center;gap:5px;font-size:13px;cursor:pointer}
 .bc-chk input{width:auto}
+.bc-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.bc-tile{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-height:76px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;font:inherit;color:var(--fg);cursor:pointer;box-shadow:var(--shadow)}
+.bc-tile b{font-size:15px;color:var(--ink-strong);overflow-wrap:anywhere}
+.bc-tile:hover{border-color:var(--ink)}
+.bc-tile.on{border-color:var(--ink);background:var(--ink-soft);box-shadow:0 0 0 2px var(--ink) inset}
+.bc-open{display:flex;flex-direction:column;gap:10px;border-top:2px solid var(--ink);padding-top:12px}
+.bc-open h3{margin:0;font-size:17px}
 .bc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
 .bc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;min-width:0}
 .bc-top{display:flex;gap:12px;align-items:flex-start}
@@ -1042,7 +1049,7 @@ const MANUAL=[
 {id:"cards",title:"名刺",sum:"名刺を写真から読み取って登録する",sec:[
   {h:"名刺を登録する",img:"cards",cap:"名刺の一覧",
    steps:["左のメニューで「名刺」を押します。","名刺の写真を選びます（スマホではカメラで撮影できます）。画像を貼り付け（Ctrl+V）しても大丈夫です。何枚かまとめて選ぶこともできます。","Claudeが名刺を読み取り、氏名・会社名・電話番号などを欄に入れます。","色の付いた欄は読み取りに自信がない部分です。名刺と見比べて、違っていたら直してください。","内容がよければ保存します。"],
-   notes:["うまく読み取れなかったときは「手で入力する」を押して、自分で入力できます。","上の検索欄に名前や会社名を入れると、名刺を探せます。"]},
+   notes:["うまく読み取れなかったときは「手で入力する」を押して、自分で入力できます。","名刺一覧には会社名の枠だけが並びます。会社名を押すと、その会社の名刺が開きます（もう一度押すか「閉じる」で閉じます）。","上の検索欄に名前や会社名を入れると、名刺を探せます。当てはまる会社が1つだけなら、自動で開きます。"]},
   {h:"同じ人の名刺がもう1枚あるとき",p:"異動や昇進で名刺が変わった場合、同じ人と思われる名刺が並んで表示されます。「まとめる」を押すと、新しい名刺を残し、前の会社・役職などは「以前の名刺」として残ります。別の人なら「別の人」を押してください。"}
 ]},
 {id:"expenses",title:"経費精算",sum:"経費を入力する／在来線の運賃／月ごとの精算",sec:[
@@ -2421,6 +2428,19 @@ function bcCard(k){
     </div>
   </article>`;
 }
+// 名刺一覧：会社名の枠だけ並べ、押すとその会社の名刺が開く
+const bcCoName=k=>String(k.company||"").trim()||"（会社名なし）";
+function bcCompanies(list){
+  const m=new Map(); list.forEach(k=>{ const n=bcCoName(k); if(!m.has(n)) m.set(n,[]); m.get(n).push(k); });
+  const cos=[...m.keys()].sort((a,b)=>a.localeCompare(b,"ja"));
+  let open=state.cardOpenCo;
+  if(!m.has(open)) open=(cos.length===1&&(state.cardQ.q||state.cardQ.client))?cos[0]:"";
+  const tile=n=>`<button type="button" class="bc-tile${n===open?" on":""}" data-bcco="${esc(n)}" aria-expanded="${n===open}"><b>${esc(n)}</b><span class="note">${m.get(n).length}枚</span></button>`;
+  return `<div class="bc-tiles">${cos.map(tile).join("")}</div>
+    ${open?`<section class="bc-open"><div class="row between"><h3>${esc(open)}<span class="note">　${m.get(open).length}枚</span></h3><button type="button" class="btn small" data-bcco="">閉じる</button></div>
+      <div class="bc-grid">${m.get(open).map(bcCard).join("")}</div></section>`:`<p class="note" style="margin:0">会社名を押すと、その会社の名刺が開きます。</p>`}`;
+}
+document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("[data-bcco]"); if(!b) return; const n=b.dataset.bcco; state.cardOpenCo=(n&&state.cardOpenCo!==n)?n:""; render(); });
 function cardsView(){
   const list=bcFiltered(); const f=state.cardQ;
   const used=state.clients.filter(c=>state.cards.some(k=>k.clientId===c.id));
@@ -2439,7 +2459,7 @@ function cardsView(){
         <label class="f" style="grid-column:span 2">検索<input id="bc-q" type="search" data-cq="q" value="${esc(f.q)}" placeholder="名前・会社・電話・メールで探す"></label>
         <label class="f">研修先<select id="bc-fc" data-cq="client"><option value="">すべて</option>${used.map(c=>`<option value="${esc(c.id)}" ${f.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}<option value="__none" ${f.client==="__none"?"selected":""}>研修先なし</option></select></label>
       </div>
-      ${list.length?`<div class="bc-grid">${list.map(bcCard).join("")}</div>`
+      ${list.length?bcCompanies(list)
         :`<div class="empty"><b>${state.cards.length?"該当する名刺がありません":"名刺はまだ登録されていません"}</b>${state.cards.length?"検索のことばや研修先を変えてみてください。":"上の枠に名刺の画像をドラッグするか、貼り付けて登録できます。"}</div>`}
     </section>
   </div>`;
