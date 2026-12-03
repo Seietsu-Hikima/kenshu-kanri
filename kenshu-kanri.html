@@ -224,6 +224,15 @@ td.r,th.r{text-align:right}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
 .pill.ink{background:var(--ink-soft);color:var(--ink)}
 .pill.seal{background:var(--seal-soft);color:var(--seal)}
+.pill.ojt{background:#e8f1ea;color:#2f6b45}
+.ojt-box{border:1px solid #cfe1d4;border-left:5px solid #3f8a5a;border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.ojt-box h3{margin:0}
+.ojt-empty{flex-direction:row;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ojt-empty>div{flex:1 1 280px}
+.ojt-total{flex-direction:row;align-items:center;gap:8px}
+.ojt-total select{width:auto}
+.cal-ev.ojt{box-shadow:inset 3px 0 0 #3f8a5a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.ojt{background:#1f3a2a;color:#9fd3b0}:root:not([data-theme="light"]) .ojt-box{border-color:#2d4a37}}
 .pill.solid{background:var(--ink);color:#fff;font-size:12px;padding:3px 10px}
 .pips{display:inline-flex;gap:3px;vertical-align:middle}
 .pips i{width:12px;height:12px;border-radius:3px;border:1.5px solid var(--sky);display:block}
@@ -415,16 +424,34 @@ function write(path, fn){ const p=(chains[path]||Promise.resolve()).then(fn).cat
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 
 /* ---------- derived ---------- */
-function progress(c){
-  const ss = c.sessions||[];
+function progOf(ss, totalRaw){
+  ss = ss||[];
   const done = ss.filter(s=>s.done).length;
-  const total = Number(c.totalSessions)||ss.length;
+  const total = Number(totalRaw)||ss.length;
   const t = todayStr();
   const upcoming = ss.filter(s=>!s.done).sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999"));
   const next = upcoming.find(s=>s.date && s.date>=t) || upcoming[0] || null;
   const overdue = ss.filter(s=>!s.done && s.date && s.date<t);
   return {done,total,next,overdue,complete: total>0 && done>=total};
 }
+function progress(c){ return progOf(c.sessions, c.totalSessions); }
+/* ---------- OJT（研修のあとに行う実地指導。研修とは別に第1回から数える） ---------- */
+function ojtOn(c){ return Array.isArray(c.ojtSessions) && c.ojtSessions.length>0; }
+function ojtProgress(c){ return ojtOn(c) ? progOf(c.ojtSessions, c.ojtTotal) : null; }
+function sessList(c, kind){ return (kind==="ojt" ? c.ojtSessions : c.sessions) || []; }
+function sLabel(kind, no){ return (kind==="ojt"?"OJT ":"")+"第"+no+"回"; }
+// 研修もOJTもすべて終わったか
+function finished(c){ const o=ojtProgress(c); return progress(c).complete && (!o || o.complete); }
+// 研修・OJTを通じた次の予定（日付のある近い回 → 日付未定の回）
+function nextAny(c){
+  const t=todayStr(), all=[];
+  [["train",c.sessions],["ojt",c.ojtSessions]].forEach(([kind,ss])=>(ss||[]).forEach(s=>{ if(!s.done) all.push({kind,s}); }));
+  all.sort((a,b)=>(a.s.date||"9999").localeCompare(b.s.date||"9999")||(a.kind==="ojt")-(b.kind==="ojt"));
+  return all.find(x=>x.s.date && x.s.date>=t) || all[0] || null;
+}
+function allSessions(c){ return [...(c.sessions||[]).map(s=>({kind:"train",s})), ...(c.ojtSessions||[]).map(s=>({kind:"ojt",s}))]; }
+function stageOf(c){ const o=ojtProgress(c); if(finished(c)) return o?"完了":"修了"; if(o && !o.complete) return "OJT中"; return "研修中"; }
+function exSessLabel(e){ return e.sessionNo ? sLabel(e.phase, e.sessionNo) : ""; }
 function certsOf(cid){ return state.certs.filter(k=>k.clientId===cid && !k.voided); }
 function certFor(cid){ return certsOf(cid)[0]; }
 // 修了書がまだ出ていない受講者（氏名が入っている人だけ。受講者未登録なら発行しない）
@@ -446,8 +473,8 @@ const MODE_ICON={
   "対面":'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V6l8-3 8 3v15"/><path d="M2 21h20M10 21v-4h4v4M8 8h2M14 8h2M8 12h2M14 12h2"/></svg>',
   "オンライン":'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>'};
 function modeMark(m){ return MODES.includes(m)?`<span class="mode ${m==="対面"?"m-f2f":"m-onl"}">${MODE_ICON[m]}${m}</span>`:""; }
-function modeSwitch(s,i){
-  const b=m=>`<button class="seg-b ${m==="対面"?"s-f2f":"s-onl"}${s.mode===m?" on":""}" aria-pressed="${s.mode===m}" data-smode="${i}" data-to="${m}" title="${s.mode===m?"もう一度押すと空欄に戻します":m+"にする"}">${MODE_ICON[m]}${m}</button>`;
+function modeSwitch(s,i,kind){
+  const b=m=>`<button class="seg-b ${m==="対面"?"s-f2f":"s-onl"}${s.mode===m?" on":""}" aria-pressed="${s.mode===m}" data-smode="${i}"${kind==="ojt"?' data-ojt="1"':""} data-to="${m}" title="${s.mode===m?"もう一度押すと空欄に戻します":m+"にする"}">${MODE_ICON[m]}${m}</button>`;
   return `<div class="seg seg-mode" role="group" aria-label="形式">${b("対面")}${b("オンライン")}</div>`;
 }
 
@@ -524,21 +551,21 @@ function renderInner(v){
 
 function homeView(){
   const t=todayStr(), ym=t.slice(0,7);
-  const active = state.clients.filter(c=>!progress(c).complete);
-  const monthSessions = state.clients.reduce((n,c)=>n+(c.sessions||[]).filter(s=>s.date&&s.date.startsWith(ym)).length,0);
+  const active = state.clients.filter(c=>!finished(c));
+  const monthSessions = state.clients.reduce((n,c)=>n+allSessions(c).filter(x=>x.s.date&&x.s.date.startsWith(ym)).length,0);
   const unpaid = state.expenses.filter(e=>ST(e)==="未申請").reduce((n,e)=>n+(Number(e.amount)||0),0);
   const certs = state.certs.filter(k=>!k.voided).length;
   const items=[];
-  state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(!s.done && s.date) items.push({c,s}); }));
+  state.clients.forEach(c=>allSessions(c).forEach(({kind,s})=>{ if(!s.done && s.date) items.push({c,s,kind}); }));
   items.sort((a,b)=>(a.s.date+(a.s.time||"")).localeCompare(b.s.date+(b.s.time||"")));
   const overdue = items.filter(i=>i.s.date<t);
   const upcoming = items.filter(i=>i.s.date>=t).slice(0,8);
-  const undated = state.clients.filter(c=>{ const p=progress(c); return !p.complete && p.next && !p.next.date; });
+  const undated = state.clients.filter(c=>{ const n=nextAny(c); return !finished(c) && n && !n.s.date; });
   return `
   <div class="stack">
     <div class="kpis">
       <div class="kpi"><div class="l">進行中の研修先</div><div class="v">${active.length}<small>社</small></div></div>
-      <div class="kpi"><div class="l">今月の研修</div><div class="v">${monthSessions}<small>回</small></div></div>
+      <div class="kpi"><div class="l">今月の研修・OJT</div><div class="v">${monthSessions}<small>回</small></div></div>
       <div class="kpi"><div class="l">未申請の経費</div><div class="v">${yen(unpaid)}</div></div>
       <div class="kpi"><div class="l">修了書 発行済</div><div class="v">${certs}<small>件</small></div></div>
     </div>
@@ -548,12 +575,12 @@ function homeView(){
       <div class="home-side">
       <section class="panel accent">
         <div class="row between"><h2>次の予定</h2><span class="note">今日 ${fmtShort(t)}</span></div>
-        ${overdue.length?`<div class="banner" style="margin:10px 0 0">日付を過ぎて「実施済」になっていない回が ${overdue.length} 件あります。研修先の画面で確認してください。</div>`:""}
+        ${overdue.length?`<div class="banner" style="margin:10px 0 0">日付を過ぎて「実施済」になっていない回（研修・OJT）が ${overdue.length} 件あります。研修先の画面で確認してください。</div>`:""}
         <div class="sched" style="margin-top:6px">
-        ${upcoming.length? upcoming.map(({c,s})=>{ const dd=daysUntil(s.date); return `
+        ${upcoming.length? upcoming.map(({c,s,kind})=>{ const dd=daysUntil(s.date); return `
           <div class="it">
             <div class="d">${fmtShort(s.date)}<small>${dd===0?"今日":dd===1?"明日":dd+"日後"}${s.time?" ・"+esc(s.time):""}</small></div>
-            <div style="min-width:0"><div style="font-weight:600">${esc(c.name)} ${modeMark(s.mode)}</div><div class="note">第${s.no}回 / 全${esc(c.totalSessions)}回${(s.trainer||c.trainer)?" ・講師 "+esc(s.trainer||c.trainer):""}</div></div>
+            <div style="min-width:0"><div style="font-weight:600">${esc(c.name)} ${modeMark(s.mode)}</div><div class="note">${kind==="ojt"?'<span class="pill ojt">OJT</span> ':""}第${s.no}回 / 全${esc(kind==="ojt"?c.ojtTotal:c.totalSessions)}回${(s.trainer||c.trainer)?" ・講師 "+esc(s.trainer||c.trainer):""}</div></div>
             <button class="btn small" data-open="${esc(c.id)}">開く</button>
           </div>`}).join("") : `<div class="empty" style="margin-top:10px"><b>予定が入っていません</b>研修先の画面で各回の日付を入力すると、ここに近い順で表示されます。</div>`}
         </div>
@@ -613,17 +640,18 @@ function calChoice(e){
   const auto=matchClient(e.summary);
   const clientId = ed.clientId || (auto?auto.id:"__new");
   const c = state.clients.find(x=>x.id===clientId);
+  const kind = ed.kind || (/OJT/i.test(z2h(e.summary||""))?"ojt":"train");
   let no = ed.no || parseNo(e.summary);
-  if(!no && c){ const ss=c.sessions||[]; const same=ss.find(s=>s.date===w.date); const free=ss.find(s=>!s.done&&!s.date); no = same?same.no : free?free.no : Math.min(12, ss.length+1); }
+  if(!no && c){ const ss=sessList(c,kind); const same=ss.find(s=>s.date===w.date); const free=ss.find(s=>!s.done&&!s.date); no = same?same.no : free?free.no : Math.min(12, ss.length+1); }
   if(!no) no=1;
-  return { clientId, c, no:Number(no), name: ed.name!=null?ed.name:guessName(e.summary), ...w };
+  return { clientId, c, kind, no:Number(no), name: ed.name!=null?ed.name:guessName(e.summary), ...w };
 }
 function calPending(){
   return calEvents().filter(e=>{
     const rec=state.calsync[e.id];
     if(rec && rec.updated===e.updated) return false;          // 判断済み（その後カレンダー側で変更なし）
     const ch=calChoice(e);
-    if(ch.c){ const s=(ch.c.sessions||[])[ch.no-1]; if(s && s.date===ch.date && (!ch.time || String(s.time||"").slice(0,5)===ch.time.slice(0,5))) return false; }   // すでに反映済み
+    if(ch.c){ const s=sessList(ch.c,ch.kind)[ch.no-1]; if(s && s.date===ch.date && (!ch.time || String(s.time||"").slice(0,5)===ch.time.slice(0,5))) return false; }   // すでに反映済み
     return true;
   });
 }
@@ -651,16 +679,17 @@ function calSyncView(){
   const opts=(sel)=>clientOptions(sel)+`<option value="__new"${sel==="__new"?" selected":""}>＋ 新しい研修先として追加</option>`;
   return `${err}<section class="panel cs-panel" aria-live="polite">
     <div class="row between"><h2>研修の予定が更新されました。</h2><span class="cs-sync">${lastTxt?"Googleカレンダー "+lastTxt+" 確認":""}</span></div>
-    ${pend.map(e=>{ const ch=calChoice(e); const id=esc(e.id); const cur=ch.c&&(ch.c.sessions||[])[ch.no-1];
+    ${pend.map(e=>{ const ch=calChoice(e); const id=esc(e.id); const cur=ch.c&&sessList(ch.c,ch.kind)[ch.no-1];
       const isNew=!(state.calsync[e.id] || (cur && cur.date && cur.date!==ch.date));
       return `<div class="cs-item">
       <div class="cs-when">${fmtShort(ch.date)}${ch.time?" "+esc(ch.time):""}<span class="cs-tag">${isNew?"新しい予定":"日時の変更"}</span></div>
       <div class="cs-title">${esc(e.summary||"（件名なし）")}</div>
       ${e.location?`<div class="cs-loc">場所：${esc(e.location)}</div>`:""}
-      ${cur&&cur.date&&cur.date!==ch.date?`<div class="cs-loc">いまの記録：第${ch.no}回 ${fmtShort(cur.date)}${cur.time?" "+esc(cur.time):""}</div>`:""}
+      ${cur&&cur.date&&cur.date!==ch.date?`<div class="cs-loc">いまの記録：${sLabel(ch.kind,ch.no)} ${fmtShort(cur.date)}${cur.time?" "+esc(cur.time):""}</div>`:""}
       <div class="cs-fields">
         <label>研修先<select id="cs-c-${id}" data-cs-client="${id}">${opts(ch.clientId)}</select></label>
         ${ch.clientId==="__new"?`<label>企業名<input id="cs-n-${id}" data-cs-name="${id}" value="${esc(ch.name)}" style="width:14em"></label>`:""}
+        <label>区分<select id="cs-k-${id}" data-cs-kind="${id}"><option value="train"${ch.kind!=="ojt"?" selected":""}>研修</option><option value="ojt"${ch.kind==="ojt"?" selected":""}>OJT</option></select></label>
         <label>回<select id="cs-no-${id}" data-cs-no="${id}">${Array.from({length:12},(_,i)=>`<option value="${i+1}"${i+1===ch.no?" selected":""}>第${i+1}回</option>`).join("")}</select></label>
       </div>
       <div class="cs-ask">カレンダーに追加しますか
@@ -684,17 +713,24 @@ async function calDecide(eventId, yes){
       c={id:"c-"+uid(), name, program:/OJT/i.test(s)?"OJT":/アフター/.test(s)?"アフター研修":"", contact:"", trainer:"", venue:e.location||"", certPrefix:"", participants:[], memo:"Googleカレンダーから追加", totalSessions:total, sessions:newSessions(total), createdAt:new Date().toISOString()};
       state.clients.push(c); created=true;
     }
-    if(no>(Number(c.totalSessions)||0)){ c.totalSessions=no; c.sessions=newSessions(no,c.sessions); }
-    const sess=c.sessions[no-1];
+    let sess;
+    if(ch.kind==="ojt"){
+      const cur=ojtOn(c)?(Number(c.ojtTotal)||c.ojtSessions.length):0;
+      if(no>cur){ const n=cur?no:Math.max(3,no); c.ojtTotal=n; c.ojtSessions=newSessions(n,c.ojtSessions||[]); }
+      sess=c.ojtSessions[no-1];
+    } else {
+      if(no>(Number(c.totalSessions)||0)){ c.totalSessions=no; c.sessions=newSessions(no,c.sessions); }
+      sess=c.sessions[no-1];
+    }
     sess.date=ch.date; if(ch.time) sess.time=ch.time; if(e.location) sess.place=e.location;
     if(!sess.trainer){ const tm=z2h(e.summary||"").match(/([一-龥々]{1,5})\s*(?:MG)?\s*講師/); if(tm&&!/研修|担当|外部|派遣/.test(tm[1])) sess.trainer=tm[1]; }
     const md=modeFromText(e.summary, e.location, e.description); if(md) sess.mode=md;
     await saveClient(c);
   }
-  const rec={status:yes?"accepted":"dismissed", updated:e.updated||"", summary:e.summary||"", date:ch.date, clientId:yes?c.id:"", no:yes?ch.no:"", decidedAt:new Date().toISOString()};
+  const rec={status:yes?"accepted":"dismissed", updated:e.updated||"", summary:e.summary||"", date:ch.date, clientId:yes?c.id:"", kind:ch.kind, no:yes?ch.no:"", decidedAt:new Date().toISOString()};
   state.calsync[e.id]=rec; delete calEdit[e.id];
   await write("calsync/"+e.id, ()=>state.db.doc("calsync/"+e.id).set(rec));
-  return {c, created, no:ch.no, date:ch.date};
+  return {c, created, no:ch.no, kind:ch.kind, date:ch.date};
 }
 function calInput(){
   const t=new Date(); const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}T00:00:00`;
@@ -736,7 +772,7 @@ function calendarView(){
   const [y,m]=ym.split("-").map(Number);
   const first=new Date(y,m-1,1), days=new Date(y,m,0).getDate(), lead=first.getDay();
   const byDate={};
-  state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(s.date&&s.date.startsWith(ym)) (byDate[s.date]=byDate[s.date]||[]).push({c,s}); }));
+  state.clients.forEach(c=>allSessions(c).forEach(({kind,s})=>{ if(s.date&&s.date.startsWith(ym)) (byDate[s.date]=byDate[s.date]||[]).push({c,s,kind}); }));
   Object.values(byDate).forEach(a=>a.sort((p,q)=>(p.s.time||"").localeCompare(q.s.time||"")));
   const count=Object.values(byDate).reduce((n,a)=>n+a.length,0);
   let cells="";
@@ -746,7 +782,7 @@ function calendarView(){
     const evs=byDate[ds]||[];
     cells+=`<div class="cal-cell${ds===t?" today":""}${wd===0?" sun":wd===6?" sat":""}">
       <span class="cal-d">${d}</span>
-      ${evs.slice(0,3).map(({c,s})=>{ const st=s.done?"done":(ds<t?"late":"plan"); return `<button class="cal-ev ${st}" data-open="${esc(c.id)}" title="${esc(c.name)} 第${s.no}回${s.time?" "+esc(s.time):""}${s.done?"（実施済）":""}"><span class="cal-tm">${esc((s.time||"").slice(0,5))}</span>${esc(shortName(c.name))} ${s.no}</button>`; }).join("")}
+      ${evs.slice(0,3).map(({c,s,kind})=>{ const st=s.done?"done":(ds<t?"late":"plan"); return `<button class="cal-ev ${st}${kind==="ojt"?" ojt":""}" data-open="${esc(c.id)}" title="${esc(c.name)} ${sLabel(kind,s.no)}${s.time?" "+esc(s.time):""}${s.done?"（実施済）":""}"><span class="cal-tm">${esc((s.time||"").slice(0,5))}</span>${esc(shortName(c.name))} ${kind==="ojt"?"OJT":""}${s.no}</button>`; }).join("")}
       ${evs.length>3?`<span class="cal-more">ほか${evs.length-3}件</span>`:""}
     </div>`;
   }
@@ -760,19 +796,19 @@ function calendarView(){
       ${WD.map((w,i)=>`<div class="cal-h${i===0?" sun":i===6?" sat":""}">${w}</div>`).join("")}
       ${cells}
     </div></div>
-    <div class="row note" style="margin-top:10px;gap:14px"><span><i class="cal-key plan"></i>予定</span><span><i class="cal-key done"></i>実施済</span><span><i class="cal-key late"></i>日付を過ぎて未確認</span><span>数字は第◯回。押すとその研修先を開きます。</span></div>
+    <div class="row note" style="margin-top:10px;gap:14px"><span><i class="cal-key plan"></i>予定</span><span><i class="cal-key done"></i>実施済</span><span><i class="cal-key late"></i>日付を過ぎて未確認</span><span>数字は第◯回（「OJT2」はOJTの第2回）。押すとその研修先を開きます。</span></div>
   </section>`;
 }
 // 研修先の並び：①次回の日付順 ②日付未定 ③研修終了（最後に実施した日が新しい順）
 function clientGroups(){
-  const all=state.clients.map(c=>({c,p:progress(c)}));
+  const all=state.clients.map(c=>({c,f:finished(c),n:nextAny(c)}));
   const nm=(a,b)=>String(a.c.name).localeCompare(String(b.c.name),"ja");
-  const key=x=>x.p.next.date+(x.p.next.time||"");
-  const lastDate=x=>(x.c.sessions||[]).map(s=>s.date).filter(Boolean).sort().pop()||"";
+  const key=x=>x.n.s.date+(x.n.s.time||"");
+  const lastDate=x=>allSessions(x.c).map(y=>y.s.date).filter(Boolean).sort().pop()||"";
   return {
-    dated:   all.filter(x=>!x.p.complete && x.p.next && x.p.next.date).sort((a,b)=>key(a).localeCompare(key(b))||nm(a,b)).map(x=>x.c),
-    undated: all.filter(x=>!x.p.complete && !(x.p.next && x.p.next.date)).sort(nm).map(x=>x.c),
-    done:    all.filter(x=>x.p.complete).sort((a,b)=>lastDate(b).localeCompare(lastDate(a))||nm(a,b)).map(x=>x.c),
+    dated:   all.filter(x=>!x.f && x.n && x.n.s.date).sort((a,b)=>key(a).localeCompare(key(b))||nm(a,b)).map(x=>x.c),
+    undated: all.filter(x=>!x.f && !(x.n && x.n.s.date)).sort(nm).map(x=>x.c),
+    done:    all.filter(x=>x.f).sort((a,b)=>lastDate(b).localeCompare(lastDate(a))||nm(a,b)).map(x=>x.c),
   };
 }
 function sortedClients(){ const g=clientGroups(); return [...g.dated,...g.undated,...g.done]; }
@@ -780,7 +816,7 @@ function sortedClients(){ const g=clientGroups(); return [...g.dated,...g.undate
 function clientOptions(sel){
   const g=clientGroups();
   const og=(label,list)=>list.length?`<optgroup label="${label}">${list.map(c=>`<option value="${esc(c.id)}"${c.id===sel?" selected":""}>${esc(c.name)}</option>`).join("")}</optgroup>`:"";
-  return og("次回の予定順",g.dated)+og("日付未定",g.undated)+og("研修終了",g.done);
+  return og("次回の予定順",g.dated)+og("日付未定",g.undated)+og("終了（研修・OJTとも）",g.done);
 }
 // 一覧：3段に分け、研修終了は別枠でグレー表示
 function clientListHTML(selId){
@@ -789,18 +825,20 @@ function clientListHTML(selId){
   let h="";
   if(g.dated.length) h+=`<div class="grp-h">次回の予定順<span>${g.dated.length}社</span></div>${g.dated.map(item).join("")}`;
   if(g.undated.length) h+=`<div class="grp-h">日付未定<span>${g.undated.length}社</span></div>${g.undated.map(item).join("")}`;
-  if(g.done.length) h+=`<div class="grp-done"><div class="grp-h">研修終了<span>${g.done.length}社</span></div><div class="client-list">${g.done.map(item).join("")}</div></div>`;
+  if(g.done.length) h+=`<div class="grp-done"><div class="grp-h">終了（研修・OJTとも）<span>${g.done.length}社</span></div><div class="client-list">${g.done.map(item).join("")}</div></div>`;
   return h;
 }
 function clientCard(c){
-  const p=progress(c); const pend=pendingPeople(c);
-  const right = p.complete ? (!pend.length?`<span class="stamp" title="修了書 ${certsOf(c.id).length}件発行済">修了</span>`:`<span class="pill seal">修了書 未発行${pend[0]?" "+pend.length+"名":""}</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
-  return `<button class="client${p.complete?" ended":""}" data-open="${esc(c.id)}" aria-current="${state.selected===c.id}">
+  const p=progress(c); const pend=pendingPeople(c); const o=ojtProgress(c); const fin=finished(c); const n=nextAny(c);
+  const right = !fin && o && p.complete ? `<span class="num" style="font-weight:600">OJT ${o.done}/${o.total}回</span>` : fin ? (!pend.length?`<span class="stamp" title="修了書 ${certsOf(c.id).length}件発行済">修了</span>`:`<span class="pill seal">修了書 未発行${pend[0]?" "+pend.length+"名":""}</span>`) : `<span class="num" style="font-weight:600">${p.done}/${p.total}回</span>`;
+  return `<button class="client${fin?" ended":""}" data-open="${esc(c.id)}" aria-current="${state.selected===c.id}">
     <div><div class="name">${esc(c.name)}</div></div>
     <div>${right}</div>
     <div class="sub">${pips(p.done,p.total)}<span>${esc(c.program||"研修名未入力")}</span>${(c.participants||[]).length?`<span>受講者 ${c.participants.length}名</span>`:""}
-      ${p.complete?`<span>完了</span>`:`<span>次回：${p.next?`第${p.next.no}回 ${fmtDate(p.next.date)}`:"—"}</span>${p.next?modeMark(p.next.mode):""}`}
-      ${p.overdue.length?`<span class="pill warn">実施確認待ち ${p.overdue.length}</span>`:""}
+      ${o?`<span class="pill ojt">OJT ${o.done}/${o.total}回</span>`:""}
+      ${!fin&&p.complete&&pend.length?`<span class="pill seal">修了書 未発行 ${pend.length}名</span>`:""}
+      ${fin?`<span>完了</span>`:`<span>次回：${n?`${sLabel(n.kind,n.s.no)} ${fmtDate(n.s.date)}`:"—"}</span>${n?modeMark(n.s.mode):""}`}
+      ${p.overdue.length+(o?o.overdue.length:0)?`<span class="pill warn">実施確認待ち ${p.overdue.length+(o?o.overdue.length:0)}</span>`:""}
     </div></button>`;
 }
 
@@ -864,6 +902,41 @@ function miniMap(c, a){
 function settingsView(){
   return `<div class="stack settings-page"><div class="empty"><b>設定項目はまだありません</b>今後、設定が必要な項目はここにまとめます。</div></div>`;
 }
+function sessTable(c, kind){
+  const pre=kind==="ojt"?"o":"s", oj=kind==="ojt"?' data-ojt="1"':"";
+  return `<div class="tablewrap${kind==="ojt"?" ojt-table":""}"><table>
+        <thead><tr><th>回</th><th>日付</th><th>時間</th><th>形式</th><th>担当講師</th><th>状態</th><th>内容メモ</th></tr></thead>
+        <tbody>${sessList(c,kind).map((s,i)=>`
+          <tr>
+            <td style="font-weight:600">${kind==="ojt"?'<span class="pill ojt">OJT</span> ':""}第${s.no}回</td>
+            <td><input type="date" id="${pre}-date-${i}" data-sf="date" data-i="${i}"${oj} value="${esc(s.date)}" style="width:150px"></td>
+            <td><input id="${pre}-time-${i}" data-sf="time" data-i="${i}"${oj} value="${esc(s.time)}" placeholder="10:00-17:00" style="width:120px"></td>
+            <td>${modeSwitch(s,i,kind)}</td>
+            <td><input id="${pre}-trainer-${i}" data-sf="trainer" data-i="${i}"${oj} value="${esc(s.trainer)}" placeholder="${c.trainer?esc(c.trainer):"例：小屋"}" aria-label="${sLabel(kind,s.no)}の担当講師" style="width:140px"></td>
+            <td>${s.done?`<button class="btn small w" data-toggle="${i}"${oj} title="クリックで予定に戻す"><span class="pill ok">実施済</span></button>`:`<button class="btn small w" data-toggle="${i}"${oj}>実施済にする</button>`}${!s.done&&s.date&&s.date<todayStr()?` <span class="pill warn">要確認</span>`:""}</td>
+            <td><input id="${pre}-memo-${i}" data-sf="memo" data-i="${i}"${oj} value="${esc(s.memo)}" style="width:200px"></td>
+          </tr>`).join("")}</tbody>
+      </table></div>`;
+}
+function ojtSection(c){
+  const o=ojtProgress(c);
+  if(!o) return `<div class="ojt-box ojt-empty">
+      <div><h3>OJT</h3><p class="note" style="margin:4px 0 0">研修のあとにOJTを行う場合は「OJTに進む」を押してください。OJTの日程を研修とは別に第1回から記録できます。修了書を発行する前でも始められます。</p></div>
+      <button class="btn w" data-act="ojt-start">OJTに進む →</button>
+    </div>`;
+  const confirming=state.confirm&&state.confirm.type==="ojtdel"&&state.confirm.id===c.id;
+  return `<div class="ojt-box">
+      <div class="row between" style="flex-wrap:wrap;gap:10px">
+        <div class="row" style="gap:10px;flex-wrap:wrap"><h3>OJTの日程</h3><span class="note">${pips(o.done,o.total)} <span class="num">${o.done}/${o.total}回 実施済</span></span></div>
+        <label class="f ojt-total">OJTの回数<select id="c-ojt-total" data-cf="ojtTotal">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}" ${o.total===n?"selected":""}>${n}回</option>`).join("")}</select></label>
+      </div>
+      ${sessTable(c,"ojt")}
+      <div class="row between" style="flex-wrap:wrap;gap:8px">
+        <p class="note" style="margin:0">OJTの回は修了書の回数には数えません。経費の「関連する回」では「OJT 第1回」のように選べます。</p>
+        ${confirming?`<div class="confirm">OJTの日程（${o.total}回分）を消します。経費の記録は残ります。<button class="btn small danger w" data-act="ojt-del-yes">消す</button><button class="btn small" data-act="cancel">やめる</button></div>`:`<button class="btn small danger w" data-act="ojt-del">OJTを取りやめる</button>`}
+      </div>
+    </div>`;
+}
 function clientDetail(c){
   const p=progress(c); const pend=pendingPeople(c); const issuedN=certsOf(c.id).length;
   const ps=c.participants||[];
@@ -872,8 +945,8 @@ function clientDetail(c){
   const confirming = state.confirm && state.confirm.type==="client" && state.confirm.id===c.id;
   return `<div class="panel accent stack" data-client="${esc(c.id)}">
     <div class="row between">
-      <div class="stack" style="gap:8px"><div class="row"><span class="pill solid">${p.complete?"修了":"進行中"}</span>${c.program?`<span class="pill ink">${esc(c.program)}</span>`:""}</div><h2 style="font-size:22px">${esc(c.name)}</h2><div class="note">${pips(p.done,p.total)} <span class="num">${p.done}/${p.total}回 実施済</span></div></div>
-      ${p.complete?(pend.length?`<button class="btn primary w" data-act="issue">修了書を発行（${pend.length}名）</button>`:!namedPeople(c).length?`<div class="row"><span class="stamp">修了</span><span class="note">受講者を登録すると修了書を発行できます</span></div>`:`<div class="row"><span class="stamp">修了</span><span class="note">修了書 ${issuedN}件 発行済</span></div>`):`<span class="pill ink">次回 ${p.next?`第${p.next.no}回 ${fmtShort(p.next.date)}`:"—"}</span>`}
+      <div class="stack" style="gap:8px"><div class="row"><span class="pill solid">${stageOf(c)}</span>${ojtOn(c)?`<span class="pill ojt">OJTあり</span>`:""}${c.program?`<span class="pill ink">${esc(c.program)}</span>`:""}</div><h2 style="font-size:22px">${esc(c.name)}</h2><div class="note">${pips(p.done,p.total)} <span class="num">${p.done}/${p.total}回 実施済</span></div></div>
+      ${p.complete?(pend.length?`<button class="btn primary w" data-act="issue">修了書を発行（${pend.length}名）</button>`:!namedPeople(c).length?`<div class="row"><span class="stamp">修了</span><span class="note">受講者を登録すると修了書を発行できます</span></div>`:`<div class="row"><span class="stamp">修了</span><span class="note">修了書 ${issuedN}件 発行済</span></div>`):`<span class="pill ink">次回 ${nextAny(c)?`${sLabel(nextAny(c).kind,nextAny(c).s.no)} ${fmtShort(nextAny(c).s.date)}`:"—"}</span>`}
     </div>
     <div class="grid g2">
       <label class="f">企業名<input id="c-name" data-cf="name" value="${esc(c.name)}"></label>
@@ -925,22 +998,11 @@ function clientDetail(c){
     </div>
 
     <div>
-      <h3 style="margin-bottom:8px">回ごとの日程</h3>
-      <div class="tablewrap"><table>
-        <thead><tr><th>回</th><th>日付</th><th>時間</th><th>形式</th><th>担当講師</th><th>状態</th><th>内容メモ</th></tr></thead>
-        <tbody>${(c.sessions||[]).map((s,i)=>`
-          <tr>
-            <td style="font-weight:600">第${s.no}回</td>
-            <td><input type="date" id="s-date-${i}" data-sf="date" data-i="${i}" value="${esc(s.date)}" style="width:150px"></td>
-            <td><input id="s-time-${i}" data-sf="time" data-i="${i}" value="${esc(s.time)}" placeholder="10:00-17:00" style="width:120px"></td>
-            <td>${modeSwitch(s,i)}</td>
-            <td><input id="s-trainer-${i}" data-sf="trainer" data-i="${i}" value="${esc(s.trainer)}" placeholder="${c.trainer?esc(c.trainer):"例：小屋"}" aria-label="第${s.no}回の担当講師" style="width:140px"></td>
-            <td>${s.done?`<button class="btn small w" data-toggle="${i}" title="クリックで予定に戻す"><span class="pill ok">実施済</span></button>`:`<button class="btn small w" data-toggle="${i}">実施済にする</button>`}${!s.done&&s.date&&s.date<todayStr()?` <span class="pill warn">要確認</span>`:""}</td>
-            <td><input id="s-memo-${i}" data-sf="memo" data-i="${i}" value="${esc(s.memo)}" style="width:200px"></td>
-          </tr>`).join("")}</tbody>
-      </table></div>
+      <h3 style="margin-bottom:8px">研修の日程</h3>
+      ${sessTable(c,"train")}
       <p class="note" style="margin:6px 0 0">形式は「対面」「オンライン」と明記されているときだけ自動で入り、それ以外は空欄です。スイッチで手動でも選べます（選んでいる方をもう一度押すと空欄に戻ります）。全${p.total}回が「実施済」になると、氏名が入っている受講者の修了書が自動で発行されます。</p>
     </div>
+    ${ojtSection(c)}
 
     <div class="row between">
       <div class="note">この研修先の経費：${exp.length}件 ・ <b class="num">${yen(expTotal)}</b></div>
@@ -1042,9 +1104,9 @@ function ocrNormalize(x){
 function ocrLoad(x, rest, name, note, total){
   const cur = state.editingExpense && !state.editingExpense.id ? state.editingExpense : {};
   const base = {...x, status:"未申請"}; const filled=Object.keys(x);
-  if(x.date){ const hits=[]; state.clients.forEach(c=>(c.sessions||[]).forEach(s=>{ if(s.date===x.date) hits.push([c.id,s.no]); }));
-    if(hits.length===1){ base.clientId=hits[0][0]; base.sessionNo=hits[0][1]; filled.push("clientId","sessionNo"); } }
-  if(!base.clientId && cur.clientId){ base.clientId=cur.clientId; base.sessionNo=cur.sessionNo||""; }
+  if(x.date){ const hits=[]; state.clients.forEach(c=>allSessions(c).forEach(({kind,s})=>{ if(s.date===x.date) hits.push([c.id,s.no,kind]); }));
+    if(hits.length===1){ base.clientId=hits[0][0]; base.sessionNo=hits[0][1]; base.phase=hits[0][2]==="ojt"?"ojt":""; filled.push("clientId","sessionNo"); } }
+  if(!base.clientId && cur.clientId){ base.clientId=cur.clientId; base.sessionNo=cur.sessionNo||""; base.phase=cur.phase||""; }
   state.editingExpense=base; state.trainPick=null; state.trainReturn=null;
   const pos = total>1 ? `（${total}件中${total-rest.length}件目）` : "";
   state.ocr={kind:"ok", filled, queue:rest, name, total,
@@ -1271,6 +1333,14 @@ document.addEventListener("click", async ev=>{
   if(a==="noback"){ state.trainReturn=null; render(); return; }
 });
 
+// 研修とOJTの回を選択肢に（OJTの値は "o2" のように頭に o を付ける）
+function exSessOptions(c,e){
+  const cur=e.sessionNo?(e.phase==="ojt"?"o":"")+e.sessionNo:"";
+  const opt=(kind,s)=>{ const v=(kind==="ojt"?"o":"")+s.no; return `<option value="${v}" ${cur===v?"selected":""}>${sLabel(kind,s.no)}${s.date?" "+fmtShort(s.date):""}</option>`; };
+  const tr=(c.sessions||[]).map(s=>opt("train",s)).join("");
+  if(!ojtOn(c)) return tr;
+  return `<optgroup label="研修">${tr}</optgroup><optgroup label="OJT">${c.ojtSessions.map(s=>opt("ojt",s)).join("")}</optgroup>`;
+}
 function expenseForm(){
   const e = state.editingExpense || {};
   const c = state.clients.find(c=>c.id===e.clientId);
@@ -1284,7 +1354,7 @@ function expenseForm(){
     <div class="grid g4">
       <label class="f${F("date")}">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||"")}" required></label>
       <label class="f${F("clientId")}">研修先<select id="ex-client" name="clientId" required><option value="">選んでください</option><option value="__common" ${common?"selected":""}>研修先なし（共通）</option>${clientOptions(e.clientId)}</select></label>
-      <label class="f${F("sessionNo")}">関連する回${c?`<select id="ex-session" name="sessionNo" required><option value="">選んでください</option>${(c.sessions||[]).map(s=>`<option value="${s.no}" ${Number(e.sessionNo)===s.no?"selected":""}>第${s.no}回${s.date?" "+fmtShort(s.date):""}</option>`).join("")}</select>`
+      <label class="f${F("sessionNo")}">関連する回${c?`<select id="ex-session" name="sessionNo" required><option value="">選んでください</option>${exSessOptions(c,e)}</select>`
         :`<select id="ex-session" disabled><option>${common?"—（共通の経費）":"先に研修先を選んでください"}</option></select>`}</label>
       <label class="f${F("category")}">区分<select id="ex-cat" name="category">${CATS.map(x=>`<option ${e.category===x?"selected":""}>${x}</option>`).join("")}</select></label>
       <label class="f${F("description")}" style="grid-column:span 2">内容・経路<input id="ex-desc" name="description" value="${esc(e.description)}" placeholder="例：東京→新大阪 新幹線 往復" required></label>
@@ -1348,7 +1418,7 @@ function expensesView(){
         <tbody>${list.map(e=>`<tr>
           <td class="num">${fmtShort(e.date)}</td>
           <td>${e.clientId?esc(clientName(e.clientId)):'<span class="muted">共通</span>'}</td>
-          <td>${e.sessionNo?"第"+esc(e.sessionNo)+"回":"—"}</td>
+          <td>${e.sessionNo?esc(exSessLabel(e)):"—"}</td>
           <td>${esc(e.category)}</td>
           <td class="wrap">${esc(e.description)}${e.memo?`<div class="note">${esc(e.memo)}</div>`:""}</td>
           <td class="wrap payee">${esc(e.payee)}</td>
@@ -1570,7 +1640,7 @@ document.addEventListener("click", async ev=>{
     const yes=!!t.dataset.csYes, id=t.dataset.csYes||t.dataset.csNoBtn;
     t.disabled=true;
     try{ const r=await calDecide(id, yes); render();
-      if(r) toast(yes ? `${r.c.name} 第${r.no}回を ${fmtShort(r.date)} で登録しました${r.created?"（研修先を新しく追加）":""}` : "この予定は追加しませんでした");
+      if(r) toast(yes ? `${r.c.name} ${sLabel(r.kind,r.no)}を ${fmtShort(r.date)} で登録しました${r.created?"（研修先を新しく追加）":""}` : "この予定は追加しませんでした");
     }catch{ render(); }
     return;
   }
@@ -1620,7 +1690,7 @@ document.addEventListener("click", async ev=>{
     render(); await saveClient(c); toast(`受講者を${add.length}名登録しました`); return;
   }
   if(t.dataset.smode!==undefined&&c){
-    if(state.readonly) return; const s=(c.sessions||[])[Number(t.dataset.smode)]; const to=t.dataset.to; if(!s||!MODES.includes(to)) return;
+    if(state.readonly) return; const s=sessList(c, t.dataset.ojt?"ojt":"train")[Number(t.dataset.smode)]; const to=t.dataset.to; if(!s||!MODES.includes(to)) return;
     s.mode = s.mode===to ? "" : to; render(); await saveClient(c); return;
   }
   if((t.dataset.ptissue!==undefined||t.dataset.ptissueYes!==undefined)&&c){
@@ -1633,11 +1703,14 @@ document.addEventListener("click", async ev=>{
     c.participants=c.participants.filter((_,j)=>j!==i);
     render(); await saveClient(c); toast(`${q.name} さんを受講者から外しました`+(certOfPerson(c,q)?"（発行済みの修了書は記録に残ります）":"")); return;
   }
-  if(act==="exp-for-client"&&c){ state.editingExpense={clientId:c.id, sessionNo: progress(c).next?progress(c).next.no:""}; state.view="expenses"; render(); $("#ex-desc")?.focus(); return; }
+  if(act==="ojt-start"&&c){ c.ojtTotal=3; c.ojtSessions=newSessions(3, c.ojtSessions||[]); render(); await saveClient(c); toast("OJTの日程を3回分つくりました。回数は変えられます"); document.querySelector(".ojt-box")?.scrollIntoView({block:"nearest",behavior:"smooth"}); return; }
+  if(act==="ojt-del"&&c){ state.confirm={type:"ojtdel",id:c.id}; render(); return; }
+  if(act==="ojt-del-yes"&&c){ state.confirm=null; delete c.ojtSessions; delete c.ojtTotal; render(); await saveClient(c); toast("OJTを取りやめました"); return; }
+  if(act==="exp-for-client"&&c){ const n=nextAny(c); state.editingExpense={clientId:c.id, sessionNo: n?n.s.no:"", phase: n&&n.kind==="ojt"?"ojt":""}; state.view="expenses"; render(); $("#ex-desc")?.focus(); return; }
   if(t.dataset.toggle!==undefined && c){
-    const i=Number(t.dataset.toggle); const s=c.sessions[i]; s.done=!s.done;
+    const i=Number(t.dataset.toggle); const s=sessList(c, t.dataset.ojt?"ojt":"train")[i]; if(!s) return; s.done=!s.done;
     if(s.done && !s.date) s.date=todayStr();
-    render(); await saveClient(c); await maybeIssue(c); return;
+    render(); await saveClient(c); if(!t.dataset.ojt) await maybeIssue(c); return;
   }
   if(act==="ex-cancel"){ state.editingExpense=null; state.trainPick=null; render(); return; }
   if(act==="ocr-pick"){ $("#ocr-file")?.click(); return; }
@@ -1661,7 +1734,7 @@ document.addEventListener("click", async ev=>{
   if(act==="csv"||act==="copy"){
     const list=filteredExpenses();
     const head=["日付","研修先","回","区分","内容・経路","支払先","金額","支払方法","領収書","先方請求","申請状況","メモ"];
-    const rows=list.map(e=>[e.date,e.clientId?clientName(e.clientId):"共通",e.sessionNo?`第${e.sessionNo}回`:"",e.category,e.description,e.payee,e.amount,e.payMethod,e.receipt,e.billable,ST(e),e.memo]);
+    const rows=list.map(e=>[e.date,e.clientId?clientName(e.clientId):"共通",exSessLabel(e),e.category,e.description,e.payee,e.amount,e.payMethod,e.receipt,e.billable,ST(e),e.memo]);
     if(act==="copy"){
       const tsv=[head,...rows].map(r=>r.map(v=>String(v??"").replace(/[\t\n]/g," ")).join("\t")).join("\n");
       try{ await navigator.clipboard.writeText(tsv); toast("コピーしました。Excelやスプレッドシートに貼り付けできます"); }catch{ toast("コピーできませんでした。CSVで保存をお使いください"); }
@@ -1678,9 +1751,10 @@ document.addEventListener("click", async ev=>{
 document.addEventListener("change", async ev=>{
   const el=ev.target;
   if(el.dataset.fx!==undefined){ state.exFilter[el.dataset.fx]=el.value; render(); return; }
-  if(el.id==="ex-client"){ const form=$("#exForm"); state.editingExpense={...(state.editingExpense||{}), ...Object.fromEntries(new FormData(form)), clientId:el.value, sessionNo:""}; render(); return; }
+  if(el.id==="ex-client"){ const form=$("#exForm"); state.editingExpense={...(state.editingExpense||{}), ...Object.fromEntries(new FormData(form)), clientId:el.value, sessionNo:"", phase:""}; render(); return; }
   if(el.dataset.certf){ state.certFilter=el.value; render(); return; }
   if(el.dataset.csClient){ const k=el.dataset.csClient; calEdit[k]={...(calEdit[k]||{}), clientId:el.value, no:null}; render(); return; }
+  if(el.dataset.csKind){ const k=el.dataset.csKind; calEdit[k]={...(calEdit[k]||{}), clientId:calChoice(calEvents().find(e=>e.id===k)||{id:k}).clientId, kind:el.value, no:null}; render(); return; }
   if(el.dataset.csNo){ const k=el.dataset.csNo; calEdit[k]={...(calEdit[k]||{}), clientId:calChoice(calEvents().find(e=>e.id===k)||{id:k}).clientId, no:Number(el.value)}; render(); return; }
   if(el.dataset.csName!==undefined && el.dataset.csName){ const k=el.dataset.csName; calEdit[k]={...(calEdit[k]||{}), clientId:"__new", name:el.value}; return; }
   if(state.readonly) return;
@@ -1700,6 +1774,11 @@ document.addEventListener("change", async ev=>{
       if(doneBeyond){ toast("実施済の回があるため、その回数より少なくできません"); render(); return; }
       c.totalSessions=n; c.sessions=newSessions(n,c.sessions); render(); await saveClient(c); await maybeIssue(c); return;
     }
+    if(k==="ojtTotal"){
+      const n=Number(el.value); if(!(n>=1)) return;
+      if((c.ojtSessions||[]).slice(n).some(s=>s.done)){ toast("実施済のOJTの回があるため、その回数より少なくできません"); render(); return; }
+      c.ojtTotal=n; c.ojtSessions=newSessions(n,c.ojtSessions||[]); render(); await saveClient(c); return;
+    }
     c[k]=el.value; render(); await saveClient(c); return;
   }
   if(el.dataset.pd) return; // 追加欄の下書き（input で保持）
@@ -1713,7 +1792,7 @@ document.addEventListener("change", async ev=>{
     const v=el.dataset.pf==="certNo"?el.value.trim():el.value;
     if(el.dataset.pf==="certNo"&&v){ const dup=dupNumber([v], null, q); if(dup){ toast(`証明書番号「${dup}」はすでに使われています`); render(); return; } }
     q[el.dataset.pf]=v; render(); await saveClient(c); return; }
-  if(el.dataset.sf){ const s=c.sessions[Number(el.dataset.i)]; s[el.dataset.sf]=el.value;
+  if(el.dataset.sf){ const s=sessList(c, el.dataset.ojt?"ojt":"train")[Number(el.dataset.i)]; if(!s) return; s[el.dataset.sf]=el.value;
     if(el.dataset.sf==="memo" && !s.mode){ const md=modeFromText(el.value); if(md) s.mode=md; }
     render(); await saveClient(c); return; }
 });
@@ -1723,7 +1802,8 @@ document.addEventListener("submit", async ev=>{
   const d=Object.fromEntries(new FormData(ev.target));
   const rawClient=d.clientId||""; if(d.clientId==="__common") d.clientId="";
   if(!d.date||!rawClient||(d.clientId&&!d.sessionNo)){ toast("日付・研修先・関連する回を選んでください"); return; }
-  d.amount=Math.round(Number(d.amount)||0); d.sessionNo=d.sessionNo?Number(d.sessionNo):"";
+  d.amount=Math.round(Number(d.amount)||0);
+  { const sv=String(d.sessionNo||""); d.phase=/^o\d/.test(sv)?"ojt":""; d.sessionNo=sv?Number(sv.replace(/^o/,""))||"":""; }
   const id=(state.editingExpense&&state.editingExpense.id)||("e-"+uid());
   const prev=state.expenses.find(e=>e.id===id);
   const body={...d, createdAt: prev?prev.createdAt:new Date().toISOString()};
@@ -1734,7 +1814,7 @@ document.addEventListener("submit", async ev=>{
     if(q.length){ toast("経費を追加しました。次の読み取り結果を表示します"); ocrLoad(q[0], q.slice(1), state.ocr.name, "", state.ocr.total); return; }
     state.ocr={};
   }
-  const keep={date:d.date, clientId:rawClient, sessionNo:d.sessionNo};
+  const keep={date:d.date, clientId:rawClient, sessionNo:d.sessionNo, phase:d.phase};
   state.editingExpense = prev ? null : keep;
   toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
 });
