@@ -1223,15 +1223,18 @@ document.addEventListener("click", async ev=>{
 function expenseForm(){
   const e = state.editingExpense || {};
   const c = state.clients.find(c=>c.id===e.clientId);
+  // 研修先は必ず選ぶ（共通の経費は「研修先なし（共通）」）。登録済みで研修先が空の経費は共通として表示
+  const common = e.clientId==="__common" || (!!e.id && !e.clientId);
   const o = state.ocr||{};
   const F = k => (!e.id && o.kind==="ok" && (o.filled||[]).includes(k)) ? " filled" : "";
   return `<form class="panel stack" id="exForm">
     <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:o.kind==="ok"?`<button type="button" class="btn small" data-act="ocr-clear">読み取り結果を消す</button>`:""}</div>
     ${!e.id?trainReturnBar()+ocrZone()+trainZone():""}
     <div class="grid g4">
-      <label class="f${F("date")}">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||todayStr())}" required></label>
-      <label class="f${F("clientId")}">研修先<select id="ex-client" name="clientId"><option value="">（研修先なし・共通）</option>${clientOptions(e.clientId)}</select></label>
-      <label class="f${F("sessionNo")}">関連する回<select id="ex-session" name="sessionNo"><option value="">—</option>${c?(c.sessions||[]).map(s=>`<option value="${s.no}" ${Number(e.sessionNo)===s.no?"selected":""}>第${s.no}回${s.date?" "+fmtShort(s.date):""}</option>`).join(""):""}</select></label>
+      <label class="f${F("date")}">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||"")}" required></label>
+      <label class="f${F("clientId")}">研修先<select id="ex-client" name="clientId" required><option value="">選んでください</option><option value="__common" ${common?"selected":""}>研修先なし（共通）</option>${clientOptions(e.clientId)}</select></label>
+      <label class="f${F("sessionNo")}">関連する回${c?`<select id="ex-session" name="sessionNo" required><option value="">選んでください</option>${(c.sessions||[]).map(s=>`<option value="${s.no}" ${Number(e.sessionNo)===s.no?"selected":""}>第${s.no}回${s.date?" "+fmtShort(s.date):""}</option>`).join("")}</select>`
+        :`<select id="ex-session" disabled><option>${common?"—（共通の経費）":"先に研修先を選んでください"}</option></select>`}</label>
       <label class="f${F("category")}">区分<select id="ex-cat" name="category">${CATS.map(x=>`<option ${e.category===x?"selected":""}>${x}</option>`).join("")}</select></label>
       <label class="f${F("description")}" style="grid-column:span 2">内容・経路<input id="ex-desc" name="description" value="${esc(e.description)}" placeholder="例：東京→新大阪 新幹線 往復" required></label>
       <label class="f${F("payee")}">支払先<input id="ex-payee" name="payee" value="${esc(e.payee)}" placeholder="例：JR東海"></label>
@@ -1667,6 +1670,8 @@ document.addEventListener("change", async ev=>{
 document.addEventListener("submit", async ev=>{
   if(ev.target.id!=="exForm") return; ev.preventDefault(); if(state.readonly) return;
   const d=Object.fromEntries(new FormData(ev.target));
+  const rawClient=d.clientId||""; if(d.clientId==="__common") d.clientId="";
+  if(!d.date||!rawClient||(d.clientId&&!d.sessionNo)){ toast("日付・研修先・関連する回を選んでください"); return; }
   d.amount=Math.round(Number(d.amount)||0); d.sessionNo=d.sessionNo?Number(d.sessionNo):"";
   const id=(state.editingExpense&&state.editingExpense.id)||("e-"+uid());
   const prev=state.expenses.find(e=>e.id===id);
@@ -1678,7 +1683,7 @@ document.addEventListener("submit", async ev=>{
     if(q.length){ toast("経費を追加しました。次の読み取り結果を表示します"); ocrLoad(q[0], q.slice(1), state.ocr.name, "", state.ocr.total); return; }
     state.ocr={};
   }
-  const keep={date:d.date, clientId:d.clientId, sessionNo:d.sessionNo};
+  const keep={date:d.date, clientId:rawClient, sessionNo:d.sessionNo};
   state.editingExpense = prev ? null : keep;
   toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
 });
