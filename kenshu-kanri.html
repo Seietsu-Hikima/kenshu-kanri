@@ -149,6 +149,19 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .man-qa details{border-top:1px solid var(--line);padding:12px 2px}
 .man-qa summary{font-weight:700;cursor:pointer}
 .man-qa details p{margin:8px 0 0}
+.faq-cats{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.faq-cats .chip{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.faq-cats .chip:hover{border-color:var(--ink)}
+.faq-cats .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.faq-group{max-width:820px}
+.faq-group h3{font-size:15px;margin:6px 0 8px;color:var(--ink)}
+.faq-a{display:flex;gap:10px;align-items:flex-start;background:var(--ink-soft);border-radius:var(--r);padding:12px 14px;margin:14px 0 12px}
+.faq-a p{margin:0}
+.faq-a-mark{font-weight:800;color:var(--ink);font-size:18px;line-height:1.5}
+.faq-h{font-size:15px;margin:14px 0 6px}
+.faq-link{margin-top:18px}
+.faq-rel{display:flex;flex-direction:column;gap:8px;max-width:820px}
+.linkbtn{background:none;border:0;padding:0;color:var(--ink);text-decoration:underline;font:inherit;cursor:pointer}
 .man-pn{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;max-width:820px}
 .histtable td{vertical-align:top;font-size:13px}
 .hist-ch{min-width:260px;max-width:520px;color:var(--fg)}
@@ -608,6 +621,7 @@ function render(){
   if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
   if(state.view==="settings"&&state.settingsPage==="history"){ const s2=document.createElement("span"); s2.className="x"; s2.textContent="編集履歴"; cr.after(s2); }
   if(state.view==="settings"&&state.settingsPage==="manual"){ const mc=MANUAL.find(c=>c.id===state.manualCh); const s2=document.createElement("span"); s2.className="x"; s2.textContent="取扱説明書"; cr.after(s2); if(mc){ const s3=document.createElement("span"); s3.className="x"; s3.textContent=mc.title; s2.after(s3); } }
+  if(state.view==="settings"&&state.settingsPage==="faq"){ const fq=FAQ.find(x=>x.id===state.faqId); const s2=document.createElement("span"); s2.className="x"; s2.textContent="よくある質問"; cr.after(s2); if(fq){ const s3=document.createElement("span"); s3.className="x"; s3.textContent=fq.q.length>24?fq.q.slice(0,24)+"…":fq.q; s2.after(s3); } }
   $("#todayLabel").textContent = fmtDate(todayStr());
   const v=$("#view");
   const ae=document.activeElement, fid=ae&&ae.id&&v.contains(ae)?ae.id:null;
@@ -1012,7 +1026,7 @@ const MANUAL=[
    notes:["OJTの回は、研修の回とは別に「OJT 第1回、第2回…」と数えます。","OJTの回は修了書の回数には数えません。"]},
   {h:"OJTの日程を入れる",img:"ojt",cap:"OJTの日程表（OJTの印が付きます）",
    steps:["研修の日程と同じように、日付・時間・形式・講師を入れます。","終わった回は「実施済にする」を押します。","状態は「研修中 → OJT中 → 完了」の順に自動で変わります。"],
-   notes:["間違えてOJTを始めたときは「OJTを取りやめる」で元に戻せます。","経費を入力するとき、「関連する回」でOJTの回を選ぶと、OJTの経費として分けて集計されます。"]}
+   notes:["間違えてOJTを始めたときは「OJTを取りやめる」で取り消せます（OJTの日程は消えます。経費の記録は残ります）。","経費を入力するとき、「関連する回」でOJTの回を選ぶと、OJTの経費として分けて集計されます。"]}
 ]},
 {id:"certs",title:"受講者と修了書",sum:"受講者を登録して修了書を発行・送付する",sec:[
   {h:"受講者を登録する",img:"participants",cap:"研修先の詳細：受講者の登録",
@@ -1053,14 +1067,8 @@ const MANUAL=[
    steps:["設定で「編集履歴」を押します。","新しい順に「いつ・誰が・何を・どう変えたか」が並びます。","上の絞り込みで、人や種類（研修先・経費・名刺など）ごとに表示できます。","古い記録は「さらに表示」で続きを読み込めます。"],
    notes:["履歴を消せるのは、アプリの持ち主だけです。消した履歴は元に戻せません。","履歴は期限なく残ります。"]}
 ]},
-{id:"qa",title:"困ったとき（Q&A）",sum:"よくある質問",qa:[
-  ["入力した内容が消えてしまいました","「設定 → 編集履歴」で、消す前の内容を確認できます。そこを見ながら入れ直してください。"],
-  ["Googleカレンダーの予定が出てきません","claude.ai の設定でGoogleカレンダーがつながっているか確認してください。「許可が必要です」と出たときは「許可して読み込む」を押します。"],
-  ["領収書や名刺がうまく読み取れません","写真が暗い・ぼやけている・斜めになっていると読み取りにくくなります。明るい場所でまっすぐ撮り直すか、手で入力してください。"],
-  ["ほかの人の経費を直せません","経費を直せるのは、入れた本人とアプリの持ち主だけです。本人に直してもらうか、持ち主に頼んでください。"],
-  ["修了書のボタンが出てきません","研修のすべての回が「実施済」になっているか、受講者が登録されているかを確認してください。「修了書を出さない研修先」にチェックが入っていると出ません。"],
-  ["メニューの赤い数字・青い数字は何ですか","「修了書」の横の赤い数字は発行していない修了書、青い数字は発行したけれどまだ送っていない修了書の数です。"],
-  ["スマホでも使えますか","使えます。画面が狭いときはメニューが上に並びます。名刺や領収書はカメラで撮影して登録できます。"]
+{id:"qa",title:"困ったとき",sum:"よくある質問の案内",sec:[
+  {h:"よくある質問を見る",p:"うまくいかないときや分からないことがあるときは、「設定 → よくある質問」をご覧ください。種類ごとに質問がまとまっていて、言葉で探すこともできます。",go:"faq"}
 ]}
 ];
 function manImg(k,cap){ const id=MIMG[k]; if(!id) return ""; return `<figure class="man-fig"><img src="/_blob/${id}" alt="${esc(cap||"")}" loading="lazy"><figcaption>${esc(cap||"")}</figcaption></figure>`; }
@@ -1071,6 +1079,7 @@ function manSecHTML(s){
     ${s.steps?`<ol class="man-steps">${s.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:""}
     ${s.img?manImg(s.img,s.cap):""}
     ${s.notes?`<div class="man-notes"><b>ご注意・ヒント</b><ul>${s.notes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
+    ${s.go==="faq"?`<button class="btn" data-setpage="faq">よくある質問を開く ›</button>`:""}
   </section>`;
 }
 function manText(ch){ return [ch.title,ch.sum,...(ch.sec||[]).flatMap(s=>[s.h,s.p,...(s.list||[]),...(s.steps||[]),...(s.notes||[]),s.cap]),...(ch.qa||[]).flat()].filter(Boolean).join(" "); }
@@ -1097,9 +1106,109 @@ function manualView(){
 document.addEventListener("input", ev=>{ const el=ev.target; if(el&&el.dataset&&el.dataset.manq){ state.manualQ=el.value; render(); } });
 document.addEventListener("click", ev=>{ const t=ev.target.closest&&ev.target.closest("[data-mch]"); if(!t) return; state.manualCh=t.dataset.mch; render(); window.scrollTo({top:0}); });
 
+/* ---------- よくある質問 ---------- */
+const FAQ_CAT=[["start","はじめに"],["clients","研修先・OJT"],["certs","修了書"],["cards","名刺"],["ex","経費"],["share","共有・権限"],["trouble","うまく動かないとき"]];
+const FAQ=[
+{id:"save",cat:"start",q:"保存ボタンはどこにありますか？",a:"保存ボタンはありません。入力した内容は、その場で自動的に保存されます。",
+ notes:["共有している場合は、ほかの人の画面にもすぐ反映されます。"],ch:"start",rel:["undo","phone"]},
+{id:"undo",cat:"start",q:"間違えて消した・書き換えた内容を元に戻したい",a:"自動で元に戻す機能はありませんが、「設定 → 編集履歴」で消す前・変える前の内容を確認できます。それを見ながら入れ直してください。",
+ steps:["左のメニューの「設定」を押します。","「編集履歴」を押します。","上の絞り込みで種類（研修先・経費など）を選ぶと探しやすくなります。","「何から何へ変わったか」が表示されるので、元の内容を確認して入れ直します。"],img:"history",cap:"編集履歴",ch:"settings",rel:["save","histdel"]},
+{id:"phone",cat:"start",q:"スマホでも使えますか？",a:"使えます。画面が狭いときは、メニューが画面の上に並びます。",
+ notes:["名刺や領収書は、スマホのカメラで撮影してそのまま登録できます。"],ch:"start",rel:["cardread","exread"]},
+{id:"badge",cat:"start",q:"メニューの赤い数字・青い数字は何ですか？",a:"「修了書」の横の赤い数字は、まだ発行していない修了書の数です。青い数字は、発行したけれどまだ受講者に送っていない修了書の数です。",
+ notes:["数字にマウスを重ねると「未発行 ○件・未送付 ○件」と内訳が出ます。","修了書を発行すると赤い数字が減り、「送付済」にすると青い数字が減ります。"],ch:"certs",rel:["certbtn","sent"]},
+
+{id:"addclient",cat:"clients",q:"研修先を追加したい",a:"「研修先」の画面で「＋ 研修先を追加」を押して、会社名・研修名・合計回数などを入れます。",
+ steps:["左のメニューで「研修先」を押します。","「＋ 研修先を追加」を押します。","会社名、研修名、合計回数などを入れます。","研修先を開き、「回ごとの日程」に日付や時間を入れます。"],img:"clients",cap:"研修先の一覧",ch:"clients",rel:["ojtonly","calendar"]},
+{id:"calendar",cat:"clients",q:"Googleカレンダーの予定を研修日として取り込みたい",a:"ホームの「Googleカレンダーから追加」を押すと、カレンダーの予定から研修日を取り込めます。",
+ steps:["ホームの「Googleカレンダーから追加」を押します。","はじめてのときは「許可して読み込む」を押します。","出てきた予定ごとに、研修先・何回目か・区分（研修／OJT）を選びます。","取り込むものは「はい」、関係ないものは「いいえ」を押します。"],img:"home",cap:"ホーム",ch:"home",rel:["calnone","addclient"]},
+{id:"ojtonly",cat:"clients",q:"研修がなく、OJTだけの研修先はどう登録しますか？",a:"研修先を追加するとき、合計回数で「なし（OJTのみ）」を選んでください。研修の日程表は出ず、OJTの日程表だけになります。",
+ notes:["あとから研修も行うことになったら、合計回数を選び直せます。"],ch:"ojt",rel:["ojtbefore","addclient"]},
+{id:"ojtbefore",cat:"clients",q:"修了書を出す前にOJTを始めてもいいですか？",a:"はい、大丈夫です。研修先の詳細にある「OJTに進む →」は、修了書を発行する前でも押せます。",
+ steps:["研修先を開きます。","「OJTに進む →」を押します。","OJTの合計回数を選ぶと、OJTの日程表が現れます。"],img:"ojtstart",cap:"「OJTに進む」ボタン",ch:"ojt",rel:["ojtcancel","exojt"]},
+{id:"ojtcancel",cat:"clients",q:"間違えてOJTを始めてしまいました",a:"研修先の詳細のOJT欄にある「OJTを取りやめる」を押し、確認で「消す」を押すと、OJTの日程が消えます。",
+ notes:["OJTの日程（日付・メモなど）は消えて元に戻せません。経費の記録は残ります。"],ch:"ojt",rel:["ojtbefore","undo"]},
+{id:"nocert",cat:"clients",q:"修了書を出さない研修先（アフター研修など）はどうすればいいですか？",a:"研修先の詳細で「修了書を出さない研修先（アフター研修など）」にチェックを入れてください。未発行のお知らせや赤い数字の対象から外れます。",ch:"clients",rel:["certbtn","badge"]},
+
+{id:"certbtn",cat:"certs",q:"修了書を発行するボタンが出てきません",a:"次の3つを確認してください。",
+ list:["研修のすべての回が「実施済」になっているか","受講者が登録されているか（研修先の詳細の「受講者を登録」）","「修了書を出さない研修先」にチェックが入っていないか"],img:"participants",cap:"受講者の登録",ch:"certs",rel:["badge","nocert"]},
+{id:"sent",cat:"certs",q:"修了書を送ったことを記録したい",a:"「修了書」の画面で、その修了書の状態を「送付済」に切り替えてください。送った日も記録されます。",
+ steps:["左のメニューで「修了書」を押します。","送った修了書の状態を「送付済」に切り替えます。"],img:"certlist",cap:"修了書の一覧と状態",ch:"certs",rel:["badge","certmistake"]},
+{id:"certmistake",cat:"certs",q:"間違えて修了書を発行してしまいました",a:"「修了書」の画面で、その修了書を「取消」にしてください。記録は残るので、あとから確認できます。",ch:"certs",rel:["sent","issuer"]},
+{id:"issuer",cat:"certs",q:"修了書の右下に入る会社名などを変えたい",a:"「修了書」の画面にある「発行元の設定（証明書の右下に入ります）」を開いて変えてください。",
+ notes:["社印は、別のアプリで押す運用のため、このアプリでは扱っていません。"],ch:"certs",rel:["certbtn"]},
+{id:"certpdf",cat:"certs",q:"修了書をPDFで保存したい",a:"「修了書」の一覧で、その修了書の「PDF」を押すと保存できます。",ch:"certs",rel:["sent"]},
+
+{id:"cardread",cat:"cards",q:"名刺がうまく読み取れません",a:"写真が暗い・ぼやけている・斜めになっていると、読み取りにくくなります。明るい場所で名刺をまっすぐ撮り直してください。",
+ notes:["どうしても読み取れないときは「手で入力する」を押して、自分で入力できます。","色の付いた欄は読み取りに自信がない部分です。名刺と見比べて確認してください。"],img:"cards",cap:"名刺の一覧",ch:"cards",rel:["cardmerge","readperm"]},
+{id:"cardmerge",cat:"cards",q:"同じ人の名刺が2枚あります（異動・昇進など）",a:"同じ人と思われる名刺は並んで表示されます。「まとめる」を押すと新しい名刺が残り、前の会社・役職などは「以前の名刺」として残ります。",
+ notes:["別の人だったときは「別の人」を押すと、次から並んで出なくなります。"],ch:"cards",rel:["cardread"]},
+
+{id:"exread",cat:"ex",q:"領収書から経費を入力したい",a:"「経費精算」で領収書の写真かPDFを選ぶと、Claudeが内容を読み取って欄に入れます。",
+ steps:["左のメニューで「経費精算」を押します。","領収書・レシートの写真かPDFを選びます。","読み取りが終わったら、色の付いた欄を領収書と見比べて確認します。","どの研修先の、どの回の経費かを選びます。"],img:"exform",cap:"経費の入力画面",ch:"expenses",rel:["train","exojt"]},
+{id:"train",cat:"ex",q:"領収書のない電車代（在来線）を入れたい",a:"種類で「在来線（領収書なし）」を選び、乗った駅と降りた駅を入れて「候補を出す」を押すと、運賃の候補が出ます。",
+ notes:["帰りも同じなら「復路を入力」を押します。","よく使う区間は「よく使う区間」から選べます。","乗り換えで別の駅まで歩くときは、駅と駅の間の「→ 電車 →」を押して「→ 徒歩 →」にします。"],img:"train",cap:"在来線の運賃候補",ch:"expenses",rel:["exread"]},
+{id:"exojt",cat:"ex",q:"OJTの経費を研修の経費と分けたい",a:"経費を入力するとき、「関連する回」でOJTの回を選んでください。OJTの経費として分けて集計されます。",ch:"expenses",rel:["exread","ojtbefore"]},
+{id:"exother",cat:"ex",q:"ほかの人の経費を直せません",a:"経費を直せるのは、入力した本人とアプリの持ち主だけです。ほかの人の経費には「本人のみ編集可」と表示されます。本人に直してもらうか、持ち主に頼んでください。",img:"exlist",cap:"経費の一覧",ch:"expenses",rel:["share","exmonth"]},
+{id:"exmonth",cat:"ex",q:"月ごとにまとめて精算したい・表計算ソフトに出したい",a:"「月ごとの一覧」で月を選ぶと、その月の経費が表示されます。",
+ steps:["「月ごとの一覧」で月を選びます。","申請したら「表示中を申請済にする」を押します。","「CSVで保存」で表計算ソフト用のファイル、「表をコピー」で貼り付け用の表を作れます。"],img:"exmonth",cap:"月ごとの一覧",ch:"expenses",rel:["exother"]},
+
+{id:"share",cat:"share",q:"ほかの人にも使ってもらうには？",a:"アプリの持ち主が、画面上部の「共有」から相手を招待します。相手には「見るだけ」「編集できる」などの権限を付けられます。",
+ notes:["名前は、それぞれのClaudeのアカウントから自動で表示されます。"],ch:"share",rel:["viewonly","exother"]},
+{id:"viewonly",cat:"share",q:"「見るだけ」の人は何ができますか？",a:"内容を見ることはできますが、入力・変更・画像の登録はできません。入力してもらいたい人には「編集できる」権限を付けてください。",ch:"share",rel:["share"]},
+{id:"histdel",cat:"share",q:"編集履歴を消したい",a:"編集履歴を消せるのは、アプリの持ち主だけです。持ち主には「設定 → 編集履歴」に消すボタンが表示されます。",
+ notes:["消した履歴は元に戻せません。","履歴は期限なく残ります。"],ch:"settings",rel:["undo"]},
+
+{id:"calnone",cat:"trouble",q:"Googleカレンダーの予定が出てきません",a:"Googleカレンダーがつながっているか確認してください。",
+ list:["「許可が必要です」と出たら「許可して読み込む」を押します。","「接続されていません」「接続が切れています」と出たら、claude.ai の設定でGoogleカレンダーをつなぎ直します。","一度「いいえ」にした予定は、カレンダー側で変更されない限り出てきません。"],ch:"home",rel:["calendar"]},
+{id:"readperm",cat:"trouble",q:"「Claudeによる読み取りが許可されていません」と出ます",a:"このページでClaudeの読み取りを使う許可が切れています。ページの権限（Permissions）の画面で、読み取りを許可してください。",
+ notes:["許可しなくても、各欄に手で入力すれば登録できます。"],ch:"expenses",rel:["cardread","exread"]},
+{id:"slowread",cat:"trouble",q:"読み取りに時間がかかります",a:"領収書や名刺の読み取りは、数十秒かかることがあります。途中でやめたいときは「中止」を押すと、手で入力できます。",ch:"expenses",rel:["exread","cardread"]}
+];
+function faqItemHTML(f){
+  return `${f.list?`<ul class="man-list">${f.list.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+    ${f.steps?`<h3 class="faq-h">やりかた</h3><ol class="man-steps">${f.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:""}
+    ${f.img?manImg(f.img,f.cap):""}
+    ${f.notes?`<div class="man-notes"><b>ご注意・ヒント</b><ul>${f.notes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}`;
+}
+function faqView(){
+  const f=FAQ.find(x=>x.id===state.faqId);
+  if(f){
+    const cat=(FAQ_CAT.find(c=>c[0]===f.cat)||[])[1]||"";
+    const mc=MANUAL.find(c=>c.id===f.ch);
+    const rel=(f.rel||[]).map(id=>FAQ.find(x=>x.id===id)).filter(Boolean);
+    return `<div class="stack settings-page man">
+      <div class="row"><button class="btn small" data-faq="">← 一覧に戻る</button></div>
+      <div class="card man-body"><div class="man-chno">${esc(cat)}</div><h2>Q. ${esc(f.q)}</h2>
+        <div class="faq-a"><span class="faq-a-mark">A.</span><p>${esc(f.a)}</p></div>
+        ${faqItemHTML(f)}
+        ${mc?`<div class="faq-link"><button class="btn" data-mango="${mc.id}">取扱説明書の「${esc(mc.title)}」を開く ›</button></div>`:""}
+      </div>
+      ${rel.length?`<div class="faq-rel"><b>関連する質問</b>${rel.map(r=>`<button class="set-item" data-faq="${r.id}"><span class="man-num">Q</span><span class="set-txt"><b>${esc(r.q)}</b></span><span class="set-arrow" aria-hidden="true">›</span></button>`).join("")}</div>`:""}
+    </div>`;
+  }
+  const q=(state.faqQ||"").trim(), cf=state.faqCat||"";
+  const hit=FAQ.filter(x=>(!cf||x.cat===cf)&&(!q||[x.q,x.a,...(x.list||[]),...(x.steps||[]),...(x.notes||[])].join(" ").includes(q)));
+  const groups=FAQ_CAT.map(([k,label])=>[label,hit.filter(x=>x.cat===k)]).filter(([,xs])=>xs.length);
+  return `<div class="stack settings-page man">
+    <div class="row"><button class="btn small" data-setpage="">← 設定に戻る</button></div>
+    <div class="card"><h2 style="margin:0 0 4px">よくある質問</h2><p class="note" style="margin:0 0 12px">困ったことや分からないことがあるときは、ここから探してください。質問を押すと答えが開きます。</p>
+      <input id="faq-q" data-faqq="1" type="search" placeholder="例：読み取れない、OJT、送付" value="${esc(q)}" style="width:100%;max-width:420px">
+      <div class="faq-cats"><button class="chip${cf?"":" on"}" data-faqcat="">すべて</button>${FAQ_CAT.map(([k,l])=>`<button class="chip${cf===k?" on":""}" data-faqcat="${k}">${esc(l)}</button>`).join("")}</div></div>
+    ${groups.length?groups.map(([label,xs])=>`<div class="faq-group"><h3>${esc(label)}</h3><div class="set-menu">${xs.map(x=>`<button class="set-item" data-faq="${x.id}"><span class="man-num">Q</span><span class="set-txt"><b>${esc(x.q)}</b></span><span class="set-arrow" aria-hidden="true">›</span></button>`).join("")}</div></div>`).join("")
+      :`<p class="note">「${esc(q)}」に当てはまる質問はありません。別の言葉でお試しいただくか、<button class="linkbtn" data-setpage="manual">取扱説明書</button>をご覧ください。</p>`}
+  </div>`;
+}
+document.addEventListener("input", ev=>{ const el=ev.target; if(el&&el.dataset&&el.dataset.faqq){ state.faqQ=el.value; render(); } });
+document.addEventListener("click", ev=>{ const c=ev.target.closest&&ev.target.closest("[data-faq],[data-faqcat],[data-mango]"); if(!c) return;
+  if(c.dataset.faq!==undefined){ state.faqId=c.dataset.faq; render(); window.scrollTo({top:0}); return; }
+  if(c.dataset.faqcat!==undefined){ state.faqCat=c.dataset.faqcat; render(); return; }
+  if(c.dataset.mango!==undefined){ state.settingsPage="manual"; state.manualCh=c.dataset.mango; state.manualQ=""; render(); window.scrollTo({top:0}); } });
+
 /* ---------- 設定 ---------- */
 function settingsView(){
   if(state.settingsPage==="manual") return manualView();
+  if(state.settingsPage==="faq") return faqView();
   if(state.settingsPage==="history") return `<div class="stack settings-page">
     <div class="row"><button class="btn small" data-setpage="">← 設定に戻る</button></div>
     ${historyView()}</div>`;
@@ -1114,6 +1223,11 @@ function settingsView(){
       <button class="set-item" data-setpage="manual">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7M8 11h7"/></svg>
         <span class="set-txt"><b>取扱説明書</b><span class="note">このアプリの使いかた（画面の画像つき）</span></span>
+        <span class="set-arrow" aria-hidden="true">›</span>
+      </button>
+      <button class="set-item" data-setpage="faq">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></svg>
+        <span class="set-txt"><b>よくある質問</b><span class="note">困ったとき・分からないときの答え（${FAQ.length}問）</span></span>
         <span class="set-arrow" aria-hidden="true">›</span>
       </button>
     </div></div>`;
@@ -1863,7 +1977,7 @@ document.addEventListener("click", async ev=>{
     return;
   }
   if(t.dataset.exmonth!==undefined){ state.exFilter.month=t.dataset.exmonth; render(); return; }
-  if(t.dataset.setpage!==undefined){ state.settingsPage=t.dataset.setpage; state.manualCh=""; state.manualQ=""; state.confirm=null; render(); window.scrollTo({top:0}); return; }
+  if(t.dataset.setpage!==undefined){ state.settingsPage=t.dataset.setpage; state.manualCh=""; state.manualQ=""; state.faqId=""; state.faqQ=""; state.faqCat=""; state.confirm=null; render(); window.scrollTo({top:0}); return; }
   if(t.dataset.view){ state.view=t.dataset.view; state.confirm=null; state.settingsPage=""; if(state.view==="home") state.selected=null; render(); return; }
   if(t.dataset.open){
     // ホームのカードはホームの中で開閉、それ以外（次の予定の「開く」など）は研修先画面へ
