@@ -123,6 +123,9 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .seg-b.s-ok:not(.on):hover,.seg-b.s-ok:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
 .seg-b.on{cursor:default}
 .nav-item{position:relative}
+.nocert{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600;cursor:pointer;grid-column:1/-1}
+.nocert input{width:auto}
+.nocert .note{font-weight:400}
 .nav-badge{position:absolute;top:6px;right:calc(50% - 26px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--seal);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .cert-alerts{display:flex;flex-direction:column;gap:8px}
 .cert-alert{margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-left:5px solid var(--seal)}
@@ -467,6 +470,7 @@ function certFor(cid){ return certsOf(cid)[0]; }
 // 修了書がまだ出ていない受講者（氏名が入っている人だけ。受講者未登録なら発行しない）
 function namedPeople(c){ return (c.participants||[]).filter(p=>p.name&&p.name.trim()); }
 function pendingPeople(c){
+  if(c.noCert) return [];   // 修了書を出さない研修先（アフター研修など）
   const ks=certsOf(c.id);
   return namedPeople(c).filter(p=>!ks.some(k=>k.participantId===p.id));
 }
@@ -474,7 +478,7 @@ function pendingPeople(c){
 const CERT_ST=["未発行","発行済","送付済","取消"];
 function CS(k){ return k.voided?"取消":k.sentAt?"送付済":"発行済"; }
 function unissuedRows(){ const out=[]; state.clients.forEach(c=>{ if(progress(c).complete) pendingPeople(c).forEach(p=>out.push({c,p})); }); return out; }
-function noNameClients(){ return state.clients.filter(c=>progress(c).complete && !namedPeople(c).length && !certsOf(c.id).length); }
+function noNameClients(){ return state.clients.filter(c=>!c.noCert && progress(c).complete && !namedPeople(c).length && !certsOf(c.id).length); }
 function unsentCerts(){ return state.certs.filter(k=>!k.voided && !k.sentAt); }
 function certAlertHTML(){
   const un=unissuedRows(), nn=noNameClients(), us=unsentCerts();
@@ -982,7 +986,7 @@ function clientDetail(c){
   return `<div class="panel accent stack" data-client="${esc(c.id)}">
     <div class="row between">
       <div class="stack" style="gap:8px"><div class="row"><span class="pill solid">${stageOf(c)}</span>${ojtOn(c)?`<span class="pill ojt">OJTあり</span>`:""}${c.program?`<span class="pill ink">${esc(c.program)}</span>`:""}</div><h2 style="font-size:22px">${esc(c.name)}</h2><div class="note">${hasTraining(c)?`${pips(p.done,p.total)} <span class="num">${p.done}/${p.total}回 実施済</span>`:`研修なし（OJTのみ）`}</div></div>
-      ${p.complete?(pend.length?`<button class="btn primary w" data-act="issue">修了書を発行（${pend.length}名）</button>`:!namedPeople(c).length?`<div class="row"><span class="stamp">修了</span><span class="note">受講者を登録すると修了書を発行できます</span></div>`:`<div class="row"><span class="stamp">修了</span><span class="note">修了書 ${issuedN}件 発行済</span></div>`):`<span class="pill ink">次回 ${nextAny(c)?`${sLabel(nextAny(c).kind,nextAny(c).s.no)} ${fmtShort(nextAny(c).s.date)}`:"—"}</span>`}
+      ${p.complete?(pend.length?`<button class="btn primary w" data-act="issue">修了書を発行（${pend.length}名）</button>`:c.noCert?`<div class="row"><span class="stamp">修了</span><span class="note">修了書なし</span></div>`:!namedPeople(c).length?`<div class="row"><span class="stamp">修了</span><span class="note">受講者を登録すると修了書を発行できます</span></div>`:`<div class="row"><span class="stamp">修了</span><span class="note">修了書 ${issuedN}件 発行済</span></div>`):`<span class="pill ink">次回 ${nextAny(c)?`${sLabel(nextAny(c).kind,nextAny(c).s.no)} ${fmtShort(nextAny(c).s.date)}`:"—"}</span>`}
     </div>
     <div class="grid g2">
       <label class="f">企業名<input id="c-name" data-cf="name" value="${esc(c.name)}"></label>
@@ -995,6 +999,7 @@ function clientDetail(c){
       <div class="f" style="font-size:12px;color:var(--muted);font-weight:500;display:flex;flex-direction:column;gap:4px">実施形式（証明書に記載）
         <div style="font-size:14px;color:var(--fg);font-weight:600;min-height:36px;display:flex;align-items:center">${clientFormat(c)?esc(clientFormat(c)):'<span class="muted" style="font-weight:400">空欄（回の形式が未入力）</span>'}</div>
         <span class="note">下の「回ごとの日程」の形式から自動で決まります</span></div>
+      <label class="nocert"><input type="checkbox" id="c-nocert" data-cnocert="1" ${c.noCert?"checked":""}> 修了書を出さない研修先（アフター研修など）<span class="note">チェックすると、未発行の知らせや自動発行の対象から外します</span></label>
       <label class="f">証明書番号の頭文字（半角英数字）<input id="c-prefix" data-cf="certPrefix" value="${esc(c.certPrefix)}" placeholder="例：ABC → ABC-2026-001" style="text-transform:uppercase"></label>
     </div>
     <label class="f">住所<input id="c-address" data-cf="address" value="${esc(c.address)}" placeholder="例：〒700-0965 岡山県岡山市北区西長瀬263-101" autocomplete="off"></label>
@@ -1828,6 +1833,7 @@ document.addEventListener("change", async ev=>{
     return;
   }
   const c=state.clients.find(c=>c.id===state.selected); if(!c) return;
+  if(el.dataset.cnocert){ c.noCert=el.checked; render(); await saveClient(c); toast(el.checked?"この研修先は修了書を出さない設定にしました":"この研修先も修了書を出す設定に戻しました"); return; }
   if(el.dataset.cf){
     const k=el.dataset.cf;
     if(k==="totalSessions"){
