@@ -123,6 +123,7 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .seg-b.s-ok:not(.on):hover,.seg-b.s-ok:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
 .seg-b.on{cursor:default}
 .nav-item{position:relative}
+.ex-closed{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px dashed var(--line);border-radius:var(--r);padding:12px 14px}
 .set-menu{display:flex;flex-direction:column;gap:8px;max-width:640px}
 .set-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;font:inherit;color:var(--fg);cursor:pointer;box-shadow:var(--shadow)}
 .set-item:hover{border-color:var(--ink)}
@@ -1047,7 +1048,7 @@ const MANUAL=[
 {id:"expenses",title:"経費精算",sum:"経費を入力する／在来線の運賃／月ごとの精算",sec:[
   {h:"領収書から経費を入れる",img:"exform",cap:"経費の入力画面",
    steps:["左のメニューで「経費精算」を押します。","領収書・レシートの写真やPDFを選びます（PDF・JPG・PNGが使えます）。","Claudeが内容を読み取り、日付・金額・支払先などを欄に入れます。数十秒かかることがあります。","色の付いた欄を領収書と見比べて、違っていたら直します。","どの研修先の、どの回の経費かを選びます。OJTの回を選ぶと、OJTの経費として分けられます。"],
-   notes:["読み取らずに自分で入れたいときは、そのまま各欄に入力してください。","1つのファイルに別々の領収書が写っているときは、1枚ずつ別の経費として読み取ります。"]},
+   notes:["日付・金額などの入力欄は、領収書を読み取るか駅名を入れると開きます。読み取らずに自分で入れたいときは「＋ 手で入力する」を押してください。","1つのファイルに別々の領収書が写っているときは、1枚ずつ別の経費として読み取ります。"]},
   {h:"在来線（領収書のない電車代）を入れる",img:"train",cap:"在来線の運賃候補",
    steps:["種類で「在来線（領収書なし）」を選びます。","乗った駅と降りた駅を入れて「候補を出す」を押すと、経路と運賃の候補が出ます。","合っている候補を選ぶと金額が入ります。帰りも同じなら「復路を入力」を押します。","よく使う区間は「よく使う区間」から1回で選べます。"],
    notes:["候補の運賃が実際と違うときは「金額を自分で入れる」で直せます。","乗り換えで別の駅まで歩くときは、駅と駅の間の「→ 電車 →」を押して「→ 徒歩 →」に切り替えます。"]},
@@ -1639,6 +1640,7 @@ function trainReturnBar(){
     <button type="button" class="btn small primary" data-tr="back">復路を入力</button><button type="button" class="btn small" data-tr="noback">いいえ</button></div>`;
 }
 document.addEventListener("input", ev=>{ const el=ev.target; if(!el.dataset||el.dataset.trs===undefined) return; const t=state.train; t.stops[Number(el.dataset.trs)]=el.value;
+  if(el.value.trim()&&!exFormOpen()){ state.exOpen=true; render(); return; }
   const a=$("#tr-link"); if(a){ const s=trStops(t); a.href=trLink(s); a.classList.toggle("tr-off",!(s[0]&&s[s.length-1])); } });
 document.addEventListener("change", ev=>{ const el=ev.target; if(el.id==="tr-save") state.trainSaveRoute=el.checked; });
 document.addEventListener("keydown", ev=>{ const el=ev.target; if(ev.key!=="Enter"||!el.dataset||el.dataset.trs===undefined) return; ev.preventDefault();
@@ -1675,6 +1677,8 @@ function exSessOptions(c,e){
   if(!tr) return c.ojtSessions.map(s=>opt("ojt",s)).join("");
   return `<optgroup label="研修">${tr}</optgroup><optgroup label="OJT">${c.ojtSessions.map(s=>opt("ojt",s)).join("")}</optgroup>`;
 }
+// 新しい経費の入力欄（日付から下）は、読み取り・駅名の入力・「手で入力する」などで触るまで閉じておく
+function exFormOpen(){ const e=state.editingExpense||{}; return !!(e.id||state.exOpen||(state.ocr&&state.ocr.kind==="ok")||state.trainReturn); }
 function expenseForm(){
   const e = state.editingExpense || {};
   const c = state.clients.find(c=>c.id===e.clientId);
@@ -1685,6 +1689,7 @@ function expenseForm(){
   return `<form class="panel stack" id="exForm">
     <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:o.kind==="ok"?`<button type="button" class="btn small" data-act="ocr-clear">読み取り結果を消す</button>`:""}</div>
     ${!e.id?trainReturnBar()+ocrZone()+trainZone():""}
+    ${!exFormOpen()?`<div class="ex-closed"><span class="note">領収書を読み取るか、駅名を入れると、日付・金額などの入力欄が開きます。</span><button type="button" class="btn small" data-act="ex-open">＋ 手で入力する</button></div>`:`
     <div class="grid g4">
       <label class="f${F("date")}">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||"")}" required></label>
       <label class="f${F("clientId")}">研修先<select id="ex-client" name="clientId" required><option value="">選んでください</option><option value="__common" ${common?"selected":""}>研修先なし（共通）</option>${clientOptions(e.clientId)}</select></label>
@@ -1701,7 +1706,7 @@ function expenseForm(){
       <label class="f">先方へ請求<select id="ex-bill" name="billable"><option value="する" ${e.billable==="する"?"selected":""}>する</option><option value="しない" ${e.billable!=="する"?"selected":""}>しない</option></select></label>
     </div>
     <label class="f">メモ<input id="ex-memo" name="memo" value="${esc(e.memo)}"></label>
-    <div class="row"><button class="btn primary w" type="submit">${e.id?"変更を保存":"経費を追加"}</button></div>
+    <div class="row"><button class="btn primary w" type="submit">${e.id?"変更を保存":"経費を追加"}</button></div>`}
   </form>`;
 }
 function stSwitch(e){
@@ -2075,16 +2080,17 @@ document.addEventListener("click", async ev=>{
   if(act==="ojt-start"&&c){ c.ojtTotal=3; c.ojtSessions=newSessions(3, c.ojtSessions||[]); render(); await saveClient(c); toast("OJTの日程を3回分つくりました。回数は変えられます"); document.querySelector(".ojt-box")?.scrollIntoView({block:"nearest",behavior:"smooth"}); return; }
   if(act==="ojt-del"&&c){ state.confirm={type:"ojtdel",id:c.id}; render(); return; }
   if(act==="ojt-del-yes"&&c){ state.confirm=null; delete c.ojtSessions; delete c.ojtTotal; render(); await saveClient(c); toast("OJTを取りやめました"); return; }
-  if(act==="exp-for-client"&&c){ const n=nextAny(c); state.editingExpense={clientId:c.id, sessionNo: n?n.s.no:"", phase: n&&n.kind==="ojt"?"ojt":""}; state.view="expenses"; render(); $("#ex-desc")?.focus(); return; }
+  if(act==="exp-for-client"&&c){ const n=nextAny(c); state.editingExpense={clientId:c.id, sessionNo: n?n.s.no:"", phase: n&&n.kind==="ojt"?"ojt":""}; state.exOpen=true; state.view="expenses"; render(); $("#ex-desc")?.focus(); return; }
   if(t.dataset.toggle!==undefined && c){
     const i=Number(t.dataset.toggle); const s=sessList(c, t.dataset.ojt?"ojt":"train")[i]; if(!s) return; s.done=!s.done;
     if(s.done && !s.date) s.date=todayStr();
     render(); await saveClient(c); if(!t.dataset.ojt) await maybeIssue(c); return;
   }
-  if(act==="ex-cancel"){ state.editingExpense=null; state.trainPick=null; render(); return; }
+  if(act==="ex-open"){ state.exOpen=true; render(); $("#ex-date")?.focus(); return; }
+  if(act==="ex-cancel"){ state.editingExpense=null; state.exOpen=false; state.trainPick=null; render(); return; }
   if(act==="ocr-pick"){ $("#ocr-file")?.click(); return; }
   if(act==="ocr-stop"){ ocrCtl?.abort(); return; }
-  if(act==="ocr-clear"){ state.editingExpense=null; state.ocr={}; state.trainPick=null; render(); return; }
+  if(act==="ocr-clear"){ state.editingExpense=null; state.exOpen=false; state.ocr={}; state.trainPick=null; render(); return; }
   if((t.dataset.exedit||t.dataset.exdel||t.dataset.exdelYes)&&!canEditEx(state.expenses.find(e=>e.id===(t.dataset.exedit||t.dataset.exdel||t.dataset.exdelYes))||{})){ toast("ほかの人の経費は直せません"); return; }
   if(t.dataset.exedit){ state.editingExpense={...state.expenses.find(e=>e.id===t.dataset.exedit)}; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(t.dataset.exdel){ state.confirm={type:"exp",id:t.dataset.exdel}; render(); return; }
@@ -2190,8 +2196,8 @@ document.addEventListener("submit", async ev=>{
     state.ocr={};
   }
   const keep={date:d.date, clientId:rawClient, sessionNo:d.sessionNo, phase:d.phase, userId:d.userId};
-  state.editingExpense = prev ? null : keep;
-  toast(prev?"変更を保存しました":"経費を追加しました"); render(); if(!prev) $("#ex-desc")?.focus();
+  state.editingExpense = prev ? null : keep; state.exOpen=false;
+  toast(prev?"変更を保存しました":"経費を追加しました"); render();
 });
 
 /* ---------- 名刺 ---------- */
