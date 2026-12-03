@@ -126,7 +126,9 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .nocert{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600;cursor:pointer;grid-column:1/-1}
 .nocert input{width:auto}
 .nocert .note{font-weight:400}
-.nav-badge{position:absolute;top:6px;right:calc(50% - 26px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--seal);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.nav-badges{position:absolute;top:4px;left:calc(50% + 4px);display:flex;gap:3px;pointer-events:none}
+.nav-badge.blue{background:var(--ink)}
+.nav-badge{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--seal);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .cert-alerts{display:flex;flex-direction:column;gap:8px}
 .cert-alert{margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-left:5px solid var(--seal)}
 .cert-alert b{color:var(--seal)}
@@ -561,8 +563,13 @@ async function maybeIssue(c, people){
 /* ---------- views ---------- */
 function render(){
   document.querySelectorAll(".side [data-view]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.view===state.view)));
-  { const nb=document.querySelector('.side .nav-item[data-view="certs"]'); if(nb){ const n=state.ready&&state.ready.c&&state.ready.k?unissuedRows().length+noNameClients().length:0; let s=nb.querySelector(".nav-badge");
-    if(n){ if(!s){ s=document.createElement("span"); s.className="nav-badge"; nb.appendChild(s); } s.textContent=n; nb.title="修了書が未発行："+n+"件"; } else { s&&s.remove(); nb.removeAttribute("title"); } } }
+  { const nb=document.querySelector('.side .nav-item[data-view="certs"]'); if(nb){
+    const ok=state.ready&&state.ready.c&&state.ready.k;
+    const red=ok?unissuedRows().length+noNameClients().length:0, blue=ok?unsentCerts().length:0;
+    let box=nb.querySelector(".nav-badges"); if(!box){ box=document.createElement("span"); box.className="nav-badges"; nb.appendChild(box); }
+    box.innerHTML=(red?`<span class="nav-badge">${red}</span>`:"")+(blue?`<span class="nav-badge blue">${blue}</span>`:"");
+    const tip=[red?"未発行 "+red+"件":"", blue?"未送付 "+blue+"件":""].filter(Boolean).join("・");
+    if(tip) nb.title=tip; else nb.removeAttribute("title"); } }
   const TT={home:"ホーム",clients:"研修先",expenses:"経費精算",certs:"修了書",cards:"名刺",settings:"設定"};
   const sc=state.view==="clients"&&state.clients.find(c=>c.id===state.selected);
   $("#pageTitle").textContent = state.view==="settings"?"設定":state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="cards"?"名刺を管理する":state.view==="clients"?"研修先を管理する":"ホーム";
