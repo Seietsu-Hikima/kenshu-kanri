@@ -127,6 +127,7 @@ label.f.filled input,label.f.filled select{background:var(--ok-soft);border-colo
 .seg-b{border:0;background:none;border-radius:999px;padding:3px 8px;font:inherit;font-size:12px;font-weight:600;line-height:1.4;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
 .seg-b.s-un:not(.on):hover,.seg-b.s-un:not(.on):focus-visible{background:var(--surface);color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
 .seg-b.s-ap:not(.on):hover,.seg-b.s-ap:not(.on):focus-visible{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.seg-b.s-wt:not(.on):hover,.seg-b.s-wt:not(.on):focus-visible{background:var(--surface);color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
 .seg-b.s-ok:not(.on):hover,.seg-b.s-ok:not(.on):focus-visible{background:var(--surface);color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
 .seg-b.on{cursor:default}
 .nav-item{position:relative}
@@ -199,6 +200,7 @@ td.per{font-size:12px}
 .cert-un td{background:var(--warn-soft)}
 .seg-b.on.s-un{background:var(--warn-soft);color:var(--warn)}
 .seg-b.on.s-ap{background:var(--ink);color:#fff}
+.seg-b.on.s-wt{background:var(--warn);color:#fff}
 .seg-b.on.s-ok{background:var(--ok);color:#fff}
 .seg-b:disabled{cursor:default;opacity:.6}
 .pt-new{display:flex;flex-direction:column;gap:6px}
@@ -538,9 +540,9 @@ function pendingPeople(c){
   const ks=certsOf(c.id);
   return namedPeople(c).filter(p=>!ks.some(k=>k.participantId===p.id));
 }
-// 修了書の状態：未発行（全回完了・氏名あり・まだ出していない）／発行済／送付済／取消
-const CERT_ST=["未発行","発行済","送付済","取消"];
-function CS(k){ return k.voided?"取消":k.sentAt?"送付済":"発行済"; }
+// 修了書の状態：未発行（全回完了・氏名あり・まだ出していない）／発行済／署名依頼中／送付済／取消
+const CERT_ST=["未発行","発行済","署名依頼中","送付済","取消"];
+function CS(k){ return k.voided?"取消":k.sentAt?"送付済":k.signReqAt?"署名依頼中":"発行済"; }
 function unissuedRows(){ const out=[]; state.clients.forEach(c=>{ if(progress(c).complete) pendingPeople(c).forEach(p=>out.push({c,p})); }); return out; }
 function noNameClients(){ return state.clients.filter(c=>!c.noCert && progress(c).complete && !namedPeople(c).length && !certsOf(c.id).length); }
 function unsentCerts(){ return state.certs.filter(k=>!k.voided && !k.sentAt); }
@@ -551,7 +553,7 @@ function certAlertHTML(){
   return `<div class="cert-alerts">
     ${un.length?`<div class="banner cert-alert"><b>修了書が未発行です</b><span>${un.length}名（${cs.map(esc).join("、")}）。全回が実施済になっています。</span><button class="btn small primary" data-certgo="未発行">確認する</button></div>`:""}
     ${nn.length?`<div class="banner cert-alert"><b>受講者が未登録で修了書を出せません</b><span>${nn.map(c=>esc(c.name)).join("、")}</span>${nn.map(c=>`<button class="btn small" data-open="${esc(c.id)}">${esc(shortName(c.name))}を開く</button>`).join("")}</div>`:""}
-    ${us.length?`<div class="banner cert-alert soft"><b>発行済でまだ送付していない修了書</b><span>${us.length}件</span><button class="btn small" data-certgo="発行済">確認する</button></div>`:""}
+    ${us.length?`<div class="banner cert-alert soft"><b>まだ送付していない修了書（発行済・署名依頼中）</b><span>${us.length}件</span><button class="btn small" data-certgo="発行済">確認する</button></div>`:""}
   </div>`;
 }
 function certStSwitch(k){
@@ -559,7 +561,7 @@ function certStSwitch(k){
   const b=(label,cls)=> cur===label
     ? `<button class="seg-b on ${cls}" aria-pressed="true" tabindex="-1">${label}</button>`
     : `<button class="seg-b w ${cls}" aria-pressed="false" data-certst="${id}" data-to="${label}" title="${label}にする">${label}</button>`;
-  return `<div class="seg" role="group" aria-label="修了書の状態">${b("発行済","s-ap")}${b("送付済","s-ok")}</div>${k.sentAt?`<div class="note">${fmtShort(k.sentAt)} 送付</div>`:""}`;
+  return `<div class="seg" role="group" aria-label="修了書の状態">${b("発行済","s-ap")}${b("署名依頼中","s-wt")}${b("送付済","s-ok")}</div>${k.sentAt?`<div class="note">${fmtShort(k.sentAt)} 送付</div>`:k.signReqAt?`<div class="note">${fmtShort(k.signReqAt)} 署名依頼</div>`:""}`;
 }
 function certOfPerson(c,p){ return certsOf(c.id).find(k=>k.participantId===p.id); }
 function clientName(id){ const c=state.clients.find(c=>c.id===id); return c?c.name:"（削除された研修先）"; }
@@ -1054,7 +1056,7 @@ const MANUAL=[
    steps:["研修のすべての回が実施済になると、研修先の詳細に「修了書を発行」ボタンが出ます。","押すと受講者ごとに修了書が作られます。証明書番号が空欄なら「頭文字-年-連番」で自動で付きます。","受講日・受講時間・研修名は、研修先の画面に入れた内容から自動で作られます。"],
    notes:["受講者が登録されていないと修了書は発行できません。その場合はメニューの「修了書」に赤い数字が出ます。","修了書の右下に入る会社名などは「発行元の設定」で変えられます。"]},
   {h:"発行した修了書を管理する",img:"certlist",cap:"修了書の一覧と状態",
-   steps:["左のメニューで「修了書」を押すと、発行の記録が一覧で出ます。","状態は「未発行 → 発行済 → 送付済」の順に進みます。受講者に送ったら「送付済」に切り替えてください。","まだ発行していない人は「未発行」として表に並び、「発行」ボタンですぐ発行できます。","上の切り替えで、状態ごとに絞り込めます。","「PDF」で修了書をPDFとして保存できます。"],
+   steps:["左のメニューで「修了書」を押すと、発行の記録が一覧で出ます。","状態は「未発行 → 発行済 → 署名依頼中 → 送付済」の順に進みます。署名（押印）を頼んでいる間は「署名依頼中」にします。受講者に送ったら「送付済」に切り替えてください。","まだ発行していない人は「未発行」として表に並び、「発行」ボタンですぐ発行できます。","上の切り替えで、状態ごとに絞り込めます。","「PDF」で修了書をPDFとして保存できます。"],
    notes:["間違えて発行したときは「取消」にします。記録は残るので、あとから確認できます。","メニューの赤い数字は未発行、青い数字は未送付の件数です。"]}
 ]},
 {id:"cards",title:"名刺",sum:"名刺を写真から読み取って登録する",sec:[
@@ -2034,7 +2036,7 @@ function certsView(){
             : state.confirm&&state.confirm.type==="certdel"&&state.confirm.id===k.id?`<span class="note">記録ごと消えます。</span> <button class="btn small danger w" data-certdel-yes="${esc(k.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`
             : `${k.voided?"":`<button class="btn small" data-certview="${esc(k.id)}">表示</button> <button class="btn small" data-certpdf="${esc(k.id)}" ${state.exporting?"disabled":""}>PDF</button> <button class="btn small w" data-void="${esc(k.id)}">取消</button> `}<button class="btn small danger w" data-certdel="${esc(k.id)}">削除</button>`}</td>
         </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>発行済みの修了書はまだありません</b>受講者（氏名）を登録した研修先の全回を「実施済」にすると、ここに自動で記録されます。研修先の画面の受講者一覧の「発行」ボタンからも発行できます。</div>`}
-      <p class="note">状態は「未発行 → 発行済 → 送付済」。受講者に送ったら「送付済」を押してください（押した日が送付日として残ります）。修了書は氏名が入っている受講者1名につき1枚、証書番号を付けて発行します。「取消」は記録を残したまま無効にし、「削除」は記録ごと消します。どちらの後も、研修先の画面の「発行」から発行し直せます。</p>
+      <p class="note">状態は「未発行 → 発行済 → 署名依頼中 → 送付済」。署名（押印）を頼んだら「署名依頼中」、受講者に送ったら「送付済」を押してください（押した日が送付日として残ります）。修了書は氏名が入っている受講者1名につき1枚、証書番号を付けて発行します。「取消」は記録を残したまま無効にし、「削除」は記録ごと消します。どちらの後も、研修先の画面の「発行」から発行し直せます。</p>
     </section>
   </div>`;
 }
@@ -2112,9 +2114,10 @@ document.addEventListener("click", async ev=>{
   if(t.dataset.certgo){ state.view="certs"; state.certSt=t.dataset.certgo; state.certFilter=""; render(); document.getElementById("cert-records")?.scrollIntoView({behavior:"smooth",block:"start"}); return; }
   if(t.dataset.certst && !state.readonly){
     const k=state.certs.find(x=>x.id===t.dataset.certst); if(!k) return;
-    const patch = t.dataset.to==="送付済" ? {sentAt:todayStr()} : {sentAt:""};
+    const to=t.dataset.to;
+    const patch = to==="送付済" ? {sentAt:todayStr()} : to==="署名依頼中" ? {signReqAt:todayStr(), sentAt:""} : {sentAt:"", signReqAt:""};
     Object.assign(k,patch); render();
-    try{ await write("certificates/"+k.id, ()=>state.db.doc("certificates/"+k.id).update(patch)); toast(patch.sentAt?`No.${k.number} を送付済にしました`:`No.${k.number} を発行済に戻しました`); }catch{}
+    try{ await write("certificates/"+k.id, ()=>state.db.doc("certificates/"+k.id).update(patch)); toast(`No.${k.number} を${to}にしました`); }catch{}
     return;
   }
   if(t.dataset.issueone && !state.readonly){ const ic=state.clients.find(x=>x.id===t.dataset.issueone); const q=ic&&(ic.participants||[]).find(x=>x.id===t.dataset.pid); if(q){ t.disabled=true; await maybeIssue(ic,[q]); } return; }
@@ -2621,7 +2624,7 @@ const lastSeen={};
 const FJ={
   clients:{name:"企業名",program:"研修名",contact:"先方担当者",trainer:"講師",totalSessions:"合計回数",venue:"会場",certPrefix:"証明書番号の頭文字",address:"住所",memo:"メモ",noCert:"修了書を出さない",ojtTotal:"OJTの回数"},
   expenses:{date:"日付",clientId:"研修先",sessionNo:"回",phase:"研修／OJT",category:"区分",description:"内容・経路",payee:"支払先",amount:"金額",payMethod:"支払方法",receipt:"領収書",status:"申請状況",billable:"先方へ請求",memo:"メモ",userId:"誰の経費"},
-  certificates:{number:"証明書番号",certDate:"証明書の日付",recipientName:"受講者名",recipientDept:"部署",sentAt:"送付日",voided:"取消"},
+  certificates:{number:"証明書番号",certDate:"証明書の日付",recipientName:"受講者名",recipientDept:"部署",sentAt:"送付日",signReqAt:"署名依頼日",voided:"取消"},
   cards:{name:"氏名",kana:"ふりがな",company:"会社名",dept:"部署",title:"役職",tel:"電話",mobile:"携帯",email:"メール",address:"住所",url:"Webサイト",memo:"メモ",clientId:"研修先"},
   settings:{},
 };
