@@ -2125,7 +2125,7 @@ document.addEventListener("click", async ev=>{
     const live=state.certs.filter(k=>!k.voided&&(!state.certFilter||k.clientId===state.certFilter)).sort((a,b)=>String(a.number).localeCompare(String(b.number)));
     if(!live.length) return;
     const cn=state.certFilter?clientName(state.certFilter):"全研修先";
-    await exportPdf(live, `受講証明書_${cn.replace(/[\\/:*?"<>|\s]/g,"")}_${live.length}枚.pdf`); return;
+    await exportPdf(live, state.certFilter ? `受講証明書_${cn.replace(/[\\/:*?"<>|\s]/g,"")}.pdf` : `受講証明書_全研修先_${live.length}枚.pdf`); return;
   }
   if(act==="seal-remove" && !state.readonly){ await saveSettings({sealAssetId:""}); toast("社印の画像を外しました"); return; }
   if(act==="new-client"){
