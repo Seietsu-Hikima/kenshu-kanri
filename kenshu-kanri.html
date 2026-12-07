@@ -221,6 +221,8 @@ td.per{font-size:12px}
 td.payee{min-width:7em;max-width:12em}
 .extable th,.extable td{padding-left:8px;padding-right:8px}
 .extable td.wrap{min-width:150px}
+.ex-acts{white-space:nowrap}
+.ex-copynote{margin:0;padding:8px 12px;border-radius:8px;background:var(--bg-soft,rgba(0,0,0,.04))}
 .mtable tr.mrow{cursor:pointer}
 .mtable tr.mrow:hover td{background:var(--surface-2)}
 .mnav-cur{font-size:16px;min-width:7em;text-align:center}
@@ -1777,8 +1779,9 @@ function expenseForm(){
   const o = state.ocr||{};
   const F = k => (!e.id && o.kind==="ok" && (o.filled||[]).includes(k)) ? " filled" : "";
   return `<form class="panel stack" id="exForm">
-    <div class="row between"><h2>${e.id?"経費を編集":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:o.kind==="ok"?`<button type="button" class="btn small" data-act="ocr-clear">読み取り結果を消す</button>`:""}</div>
-    ${!e.id?trainReturnBar()+ocrZone()+trainZone():""}
+    <div class="row between"><h2>${e.id?"経費を編集":e.copyOf?"経費を入力（コピー）":"経費を入力"}</h2>${e.id?`<button type="button" class="btn small" data-act="ex-cancel">編集をやめる</button>`:e.copyOf?`<button type="button" class="btn small" data-act="ex-cancel">コピーをやめる</button>`:o.kind==="ok"?`<button type="button" class="btn small" data-act="ocr-clear">読み取り結果を消す</button>`:""}</div>
+    ${e.copyOf?`<p class="note ex-copynote">前の経費をコピーしました。<b>日付・関連する回・金額</b>を確かめて「経費を追加」を押してください（元の経費はそのまま残ります）。</p>`:""}
+    ${!e.id&&!e.copyOf?trainReturnBar()+ocrZone()+trainZone():""}
     ${!exFormOpen()?`<div class="ex-closed"><span class="note">領収書を読み取るか、駅名を入れると、日付・金額などの入力欄が開きます。</span><button type="button" class="btn small" data-act="ex-open">＋ 手で入力する</button></div>`:`
     <div class="grid g4">
       <label class="f${F("date")}">日付<input type="date" id="ex-date" name="date" value="${esc(e.date||"")}" required></label>
@@ -1861,7 +1864,7 @@ function expensesView(){
           <td>${e.receipt==="なし"?'<span class="pill warn">なし</span>':'あり'}</td>
           <td>${e.billable==="する"?'<span class="pill ink">請求</span>':'—'}</td>
           <td>${stSwitch(e)}</td>
-          <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:canEditEx(e)?`<button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`:'<span class="note">本人のみ編集可</span>'}</td>
+          <td>${state.confirm&&state.confirm.type==="exp"&&state.confirm.id===e.id?`<button class="btn small danger w" data-exdel-yes="${esc(e.id)}">削除する</button> <button class="btn small" data-act="cancel">やめる</button>`:`<span class="ex-acts"><button class="btn small w" data-excopy="${esc(e.id)}" title="この経費をコピーして、新しい経費として入力します">コピー</button>${canEditEx(e)?` <button class="btn small w" data-exedit="${esc(e.id)}">編集</button> <button class="btn small danger w" data-exdel="${esc(e.id)}">削除</button>`:' <span class="note">本人のみ編集可</span>'}</span>`}</td>
         </tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>該当する経費がありません</b>研修先や申請状況の条件を変えてみてください。</div>`}`}
     </section>
   </div>`;
@@ -2184,6 +2187,11 @@ document.addEventListener("click", async ev=>{
   if(act==="ocr-clear"){ state.editingExpense=null; state.exOpen=false; state.ocr={}; state.trainPick=null; render(); return; }
   if((t.dataset.exedit||t.dataset.exdel||t.dataset.exdelYes)&&!canEditEx(state.expenses.find(e=>e.id===(t.dataset.exedit||t.dataset.exdel||t.dataset.exdelYes))||{})){ toast("ほかの人の経費は直せません"); return; }
   if(t.dataset.exedit){ state.editingExpense={...state.expenses.find(e=>e.id===t.dataset.exedit)}; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
+  if(t.dataset.excopy){ if(state.readonly) return; const s=state.expenses.find(e=>e.id===t.dataset.excopy); if(!s) return;
+    const {id, createdAt, settledAt, userId, status, sessionNo, phase, ...rest}=s;
+    state.editingExpense={...rest, clientId:s.clientId||"__common", date:todayStr(), sessionNo:"", phase:"", status:"未申請", copyOf:s.id};
+    state.exOpen=true; state.ocr={}; state.trainPick=null; state.confirm=null; render();
+    $("#exForm")?.scrollIntoView({behavior:"smooth",block:"start"}); toast("コピーしました。日付・回・金額を確かめてください"); return; }
   if(t.dataset.exdel){ state.confirm={type:"exp",id:t.dataset.exdel}; render(); return; }
   if(t.dataset.exdelYes){ const id=t.dataset.exdelYes; state.confirm=null; await write("expenses/"+id, ()=>state.db.doc("expenses/"+id).delete()); toast("経費を削除しました"); return; }
   if(t.dataset.issuefor){ const ic=state.clients.find(x=>x.id===t.dataset.issuefor); if(ic) await maybeIssue(ic, pendingPeople(ic)); return; }
