@@ -833,7 +833,7 @@ async function calDecide(eventId, yes){
     let sess;
     if(ch.kind==="ojt"){
       const cur=ojtOn(c)?(Number(c.ojtTotal)||c.ojtSessions.length):0;
-      if(no>cur){ const n=cur?no:Math.max(3,no); c.ojtTotal=n; c.ojtSessions=newSessions(n,c.ojtSessions||[]); }
+      if(no>cur){ const n=cur?no:Math.max(4,no); c.ojtTotal=n; c.ojtSessions=newSessions(n,c.ojtSessions||[]); }
       sess=c.ojtSessions[no-1];
     } else {
       if(no>(Number(c.totalSessions)||0)){ c.totalSessions=no; c.sessions=newSessions(no,c.sessions); }
@@ -2171,7 +2171,7 @@ document.addEventListener("click", async ev=>{
     c.participants=c.participants.filter((_,j)=>j!==i);
     render(); await saveClient(c); toast(`${q.name} さんを受講者から外しました`+(certOfPerson(c,q)?"（発行済みの修了書は記録に残ります）":"")); return;
   }
-  if(act==="ojt-start"&&c){ c.ojtTotal=3; c.ojtSessions=newSessions(3, c.ojtSessions||[]); render(); await saveClient(c); toast("OJTの日程を3回分つくりました。回数は変えられます"); document.querySelector(".ojt-box")?.scrollIntoView({block:"nearest",behavior:"smooth"}); return; }
+  if(act==="ojt-start"&&c){ c.ojtTotal=4; c.ojtSessions=newSessions(4, c.ojtSessions||[]); render(); await saveClient(c); toast("OJTの日程を4回分つくりました。回数は変えられます"); document.querySelector(".ojt-box")?.scrollIntoView({block:"nearest",behavior:"smooth"}); return; }
   if(act==="ojt-del"&&c){ state.confirm={type:"ojtdel",id:c.id}; render(); return; }
   if(act==="ojt-del-yes"&&c){ state.confirm=null; delete c.ojtSessions; delete c.ojtTotal; render(); await saveClient(c); toast("OJTを取りやめました"); return; }
   if(act==="exp-for-client"&&c){ const n=nextAny(c); state.editingExpense={clientId:c.id, sessionNo: n?n.s.no:"", phase: n&&n.kind==="ojt"?"ojt":""}; state.exOpen=true; state.view="expenses"; render(); $("#ex-desc")?.focus(); return; }
