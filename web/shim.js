@@ -293,6 +293,115 @@
     },
   });
 
+  /* ---------- sample（AI 読み取り：/api/sample 経由で Claude を呼ぶ） ---------- */
+  const codeErr = (code, message) => { const e = new Error(message || code); e.code = code; return e; };
+  function blobToB64(blob) {
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(blob); });
+  }
+  // 送れる大きさ（Vercel は 1 回 4.5MB まで）に収めるため、大きい画像は縮める
+  async function shrink(blob) {
+    if (blob.size < 1.2e6 && /^image\/(jpeg|png|webp|gif)$/.test(blob.type)) return blob;
+    const bmp = await createImageBitmap(blob);
+    const s = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    return await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.85));
+  }
+  async function askAI(input, opts) {
+    opts = opts || {};
+    const { data } = await sb.auth.getSession();
+    const token = data.session && data.session.access_token;
+    if (!token) throw codeErr("not_granted");
+    const images = [];
+    for (const b of opts.images || []) { const s = await shrink(b); images.push({ type: s.type || "image/jpeg", b64: await blobToB64(s) }); }
+    let r;
+    try {
+      r = await fetch("/api/sample", {
+        method: "POST", signal: opts.signal,
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ input, images }),
+      });
+    } catch (e) {
+      if (e && e.name === "AbortError") throw codeErr("cancelled");
+      throw codeErr("upstream_error");
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw codeErr(j.code || (r.status === 413 ? "image_rejected" : "upstream_error"));
+    return { text: j.text || "", truncated: !!j.truncated };
+  }
+  function parseJsonText(t) {
+    let s = String(t || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    try { return JSON.parse(s); } catch (e) {}
+    const i = s.search(/[{[]/), j = Math.max(s.lastIndexOf("}"), s.lastIndexOf("]"));
+    if (i >= 0 && j > i) { try { return JSON.parse(s.slice(i, j + 1)); } catch (e) {} }
+    throw codeErr("parse_error", "AIの答えを読み取れませんでした");
+  }
+  let aiInfo = null;
+  async function sampleNs() {
+    if (!aiInfo) aiInfo = fetch("/api/sample").then((r) => r.json()).catch(() => ({ configured: false }));
+    const info = await aiInfo;
+    if (!info.configured || me.role === "viewer") return null;
+    const fn = (input, opts) => askAI(input, opts);
+    fn.json = async (input, opts) => parseJsonText((await askAI(input, opts)).text);
+    fn.limits = async () => ({ images: { maxCount: info.maxImages || 5 } });
+    return Object.freeze(fn);
+  }
+
+  /* ---------- mcp（Googleカレンダー：Googleアカウントで直接読む） ---------- */
+  const GSCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+  const GKEY = "kk-gcal-token";
+  let gTok = null; try { gTok = JSON.parse(sessionStorage.getItem(GKEY) || "null"); } catch (e) {}
+  const gValid = () => !!(gTok && gTok.exp > Date.now() + 60000);
+  let gClient = null;
+  function requestGoogleToken() {
+    return new Promise((res, rej) => {
+      const ga = window.google && window.google.accounts && window.google.accounts.oauth2;
+      if (!ga) return rej(codeErr("server_unavailable"));
+      if (!gClient) gClient = ga.initTokenClient({ client_id: CFG.googleClientId, scope: GSCOPE, callback: () => {} });
+      gClient.callback = (r) => {
+        if (!r || r.error || !r.access_token) return rej(codeErr("approval_required"));
+        gTok = { token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
+        try { sessionStorage.setItem(GKEY, JSON.stringify(gTok)); } catch (e) {}
+        res(gTok.token);
+      };
+      gClient.error_callback = () => rej(codeErr("approval_required"));
+      gClient.requestAccessToken({ prompt: "", login_hint: me.email });
+    });
+  }
+  async function listEvents(token, input) {
+    const toIso = (s) => (s ? new Date(s).toISOString() : undefined);
+    const p = new URLSearchParams({ singleEvents: "true", orderBy: "startTime", maxResults: String(Math.min(250, input.pageSize || 250)) });
+    if (input.startTime) p.set("timeMin", toIso(input.startTime));
+    if (input.endTime) p.set("timeMax", toIso(input.endTime));
+    if (input.fullText) p.set("q", input.fullText);
+    const r = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?" + p, { headers: { Authorization: "Bearer " + token } });
+    if (r.status === 401) { gTok = null; sessionStorage.removeItem(GKEY); throw codeErr("needs_reauth"); }
+    if (!r.ok) throw codeErr("tool_error");
+    const j = await r.json();
+    return { payload: { events: j.items || [] }, cache: { storedAt: Date.now() } };
+  }
+  const mcp = Object.freeze({
+    // ボタンを押したときに呼ばれる（必要なら Google の許可画面を出す）
+    callTool(server, tool, input) {
+      if (tool !== "list_events") return Promise.reject(codeErr("tool_error"));
+      const tok = gValid() ? Promise.resolve(gTok.token) : requestGoogleToken(); // 押した直後に許可画面を出すため await しない
+      return tok.then((t) => listEvents(t, input || {}));
+    },
+    // 画面を開いている間、定期的に読み直す（許可が無いときは「許可が必要」と伝える）
+    watchTool(server, tool, input, handler, opts) {
+      let stopped = false;
+      const run = async () => {
+        if (stopped) return;
+        if (!gValid()) { handler({ type: "error", error: { code: "approval_required" } }); return; }
+        try { handler({ type: "data", result: await listEvents(gTok.token, input || {}) }); }
+        catch (e) { handler({ type: "error", error: { code: (e && e.code) || "tool_error" } }); }
+      };
+      run();
+      const t = setInterval(run, (opts && opts.refetchInterval) || 300000);
+      return () => { stopped = true; clearInterval(t); };
+    },
+  });
+
   /* ---------- window.claude の代わり ---------- */
   window.claude = Object.freeze({
     async use(name) {
@@ -302,7 +411,9 @@
         case "user": return user;
         case "assets": return assets;
         case "downloads": return downloads;
-        default: return null; // sample（AI）・mcp（カレンダー）は第2・3段階で
+        case "sample": return sampleNs();
+        case "mcp": return CFG.googleClientId ? mcp : null;
+        default: return null;
       }
     },
   });

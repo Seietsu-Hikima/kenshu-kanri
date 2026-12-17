@@ -5,6 +5,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/shim.js"></script>
 </head><body>
 <title>研修管理帳</title>
@@ -783,12 +784,12 @@ function calPending(){
 }
 function calErrorText(code){
   return ({
-    needs_reauth:"Googleカレンダーの接続が切れています。claude.ai の 設定 → コネクタ から Google Calendar を接続し直してください。",
-    server_not_connected:"Googleカレンダーが接続されていません。claude.ai の 設定 → コネクタ で Google Calendar を追加すると、研修の予定を自動で取り込めます。",
+    needs_reauth:"Googleカレンダーの許可が切れました。「許可して読み込む」を押してください。",
+    server_not_connected:"Googleカレンダー連携の設定がまだ済んでいません。",
     selection_required:"Google Calendar のコネクタが複数あります。表示された案内で使うものを選んでください。",
     not_in_manifest:"このページでの Googleカレンダーの利用が許可されていません。ページの「権限」から許可できます。",
     blocked_by_policy:"組織の設定で、このページから Googleカレンダーを読むことが止められています。",
-    approval_required:"Googleカレンダーを読むには許可が必要です。",
+    approval_required:"Googleカレンダーの研修予定を取り込むには、Googleアカウントでの許可が必要です（1時間ごとに確認します）。",
     tool_error:"Googleカレンダーから予定を取得できませんでした。",
     server_unavailable:"Googleカレンダーに一時的につながりません。しばらくすると自動でもう一度確認します。",
   })[code] || "Googleカレンダーの予定を確認できませんでした。";
@@ -1015,7 +1016,7 @@ function miniMap(c, a){
   const m=c.map;
   const same=m && String(m.address||"").trim()===a;
   if(same && m.failed) return `<p class="note mm-note">この住所からは場所を見つけられませんでした。市区町村や町名まで入れるか、表記を変えてみてください。</p>`;
-  if(!same || !Array.isArray(m.tiles) || !m.tiles.length) return `<div class="mm-wait"><span>地図を準備中です</span><small>住所を登録・変更すると、1時間ほどで自動で地図が出ます（Claudeアプリが開いているときに作成）。</small></div>`;
+  if(!same || !Array.isArray(m.tiles) || !m.tiles.length) return `<div class="minimap"><iframe title="${esc(c.name)}の地図" src="https://maps.google.com/maps?q=${encodeURIComponent(a)}&z=15&output=embed" style="border:0;width:100%;height:100%" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
   const cols=Number(m.cols)||3, rows=Number(m.rows)||3;
   const imgs=m.tiles.map(id=>/^[0-9a-f]{32}$/.test(id)?`<img src="/_blob/${id}" alt="" width="256" height="256" draggable="false">`:`<i></i>`).join("");
   return `<div class="minimap" role="img" aria-label="${esc(c.name)}の周辺の地図">
@@ -1089,8 +1090,8 @@ const MANUAL=[
    steps:["「月ごとの一覧」で月を選ぶと、その月の経費が表示されます。","精算の申請をしたら「表示中を申請済にする」を押すと、表示中の経費をまとめて申請済にできます。","「CSVで保存」で表計算ソフト用のファイルを、「表をコピー」でそのまま貼り付けられる表を作れます。"]}
 ]},
 {id:"share",title:"複数人で使う",sum:"ほかの人と共有したときの決まり",sec:[
-  {h:"共有のしかた",steps:["アプリの持ち主が、画面上部の「共有」から相手を招待します。","相手には「見るだけ」「編集できる」などの権限を付けられます。","招待された人は、届いたリンクから同じアプリを開けます。"]},
-  {h:"共有したときの決まり",list:["名前は、それぞれのClaudeのアカウントから自動で表示されます。","経費は人ごとに記録され、直せるのは自分が入れた分だけです（持ち主は全員分を直せます）。","名刺の画像や領収書は、編集できる人なら誰でも登録できます。","誰が・いつ・何を変えたかは「設定 → 編集履歴」に自動で残ります。"],
+  {h:"共有のしかた",steps:["アプリの持ち主が、持ち主に、使う人のメールアドレスと権限を伝えて、利用者名簿に追加してもらいます。","相手には「見るだけ」「編集できる」などの権限を付けられます。","追加された人は、研修管理帳のURLを開いて自分のメールアドレスでログインします（届いたメールのリンクを押すだけです）。"]},
+  {h:"共有したときの決まり",list:["名前は、利用者名簿に登録された名前で表示されます。","経費は人ごとに記録され、直せるのは自分が入れた分だけです（持ち主は全員分を直せます）。","名刺の画像や領収書は、編集できる人なら誰でも登録できます。","誰が・いつ・何を変えたかは「設定 → 編集履歴」に自動で残ります。"],
    notes:["「見るだけ」の人は、内容を見ることはできますが、入力や変更はできません。"]}
 ]},
 {id:"settings",title:"設定・編集履歴",sum:"編集履歴の見かた・消しかた",sec:[
@@ -1185,15 +1186,15 @@ const FAQ=[
 {id:"exmonth",cat:"ex",q:"月ごとにまとめて精算したい・表計算ソフトに出したい",a:"「月ごとの一覧」で月を選ぶと、その月の経費が表示されます。",
  steps:["「月ごとの一覧」で月を選びます。","申請したら「表示中を申請済にする」を押します。","「CSVで保存」で表計算ソフト用のファイル、「表をコピー」で貼り付け用の表を作れます。"],img:"exmonth",cap:"月ごとの一覧",ch:"expenses",rel:["exother"]},
 
-{id:"share",cat:"share",q:"ほかの人にも使ってもらうには？",a:"アプリの持ち主が、画面上部の「共有」から相手を招待します。相手には「見るだけ」「編集できる」などの権限を付けられます。",
- notes:["名前は、それぞれのClaudeのアカウントから自動で表示されます。"],ch:"share",rel:["viewonly","exother"]},
+{id:"share",cat:"share",q:"ほかの人にも使ってもらうには？",a:"アプリの持ち主が、持ち主に、使う人のメールアドレスと権限を伝えて、利用者名簿に追加してもらいます。相手には「見るだけ」「編集できる」などの権限を付けられます。",
+ notes:["名前は、利用者名簿に登録された名前で表示されます。"],ch:"share",rel:["viewonly","exother"]},
 {id:"viewonly",cat:"share",q:"「見るだけ」の人は何ができますか？",a:"内容を見ることはできますが、入力・変更・画像の登録はできません。入力してもらいたい人には「編集できる」権限を付けてください。",ch:"share",rel:["share"]},
 {id:"histdel",cat:"share",q:"編集履歴を消したい",a:"編集履歴を消せるのは、アプリの持ち主だけです。持ち主には「設定 → 編集履歴」に消すボタンが表示されます。",
  notes:["消した履歴は元に戻せません。","履歴は期限なく残ります。"],ch:"settings",rel:["undo"]},
 
 {id:"calnone",cat:"trouble",q:"Googleカレンダーの予定が出てきません",a:"Googleカレンダーがつながっているか確認してください。",
  list:["「許可が必要です」と出たら「許可して読み込む」を押します。","「接続されていません」「接続が切れています」と出たら、claude.ai の設定でGoogleカレンダーをつなぎ直します。","一度「いいえ」にした予定は、カレンダー側で変更されない限り出てきません。"],ch:"home",rel:["calendar"]},
-{id:"readperm",cat:"trouble",q:"「Claudeによる読み取りが許可されていません」と出ます",a:"このページでClaudeの読み取りを使う許可が切れています。ページの権限（Permissions）の画面で、読み取りを許可してください。",
+{id:"readperm",cat:"trouble",q:"「Claudeによる読み取りが使えません」と出ます",a:"AIによる読み取りの設定（APIキー）がまだ済んでいないか、使える量の上限に達しています。持ち主に確認してください。",
  notes:["許可しなくても、各欄に手で入力すれば登録できます。"],ch:"expenses",rel:["cardread","exread"]},
 {id:"slowread",cat:"trouble",q:"読み取りに時間がかかります",a:"領収書や名刺の読み取りは、数十秒かかることがあります。途中でやめたいときは「中止」を押すと、手で入力できます。",ch:"expenses",rel:["exread","cardread"]}
 ];
@@ -1240,7 +1241,7 @@ document.addEventListener("click", ev=>{ const c=ev.target.closest&&ev.target.cl
 /* ---------- 管理（権限と公開先） ---------- */
 state.roles={};
 const ROLE_INFO=[
- {k:"owner",label:"持ち主",can:["すべての操作ができます","人の招待や権限の変更（画面上部の「共有」メニューから）","全員の経費を直す","編集履歴を消す"],cannot:[]},
+ {k:"owner",label:"持ち主",can:["すべての操作ができます","人の追加や権限の変更（利用者名簿で）","全員の経費を直す","編集履歴を消す"],cannot:[]},
  {k:"editor",label:"編集者",can:["研修先・経費・修了書・名刺の追加・変更・削除","領収書・名刺の画像の登録や削除","アプリの画面（作り）の更新"],cannot:["ほかの人が入れた経費を直す","編集履歴を消す"]},
  {k:"contrib",label:"利用できる（コントリビューター）",can:["研修先・経費・修了書・名刺の追加・変更・削除","領収書・名刺の画像の登録（自分が上げた画像だけ管理できます）"],cannot:["ほかの人が入れた経費を直す","編集履歴を消す","アプリの画面（作り）の変更"]},
  {k:"viewer",label:"閲覧のみ",lead:"見るだけです。研修先・経費・修了書・名刺を変えることはできません（入力欄は押せなくなります）。",can:["すべての画面を見る","検索や絞り込み","取扱説明書・よくある質問を読む"],cannot:["入力・変更・削除","画像の登録"]}
@@ -1279,26 +1280,26 @@ function adminView(){
         <div><b class="adm-ok">できること</b><ul>${r.can.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
         ${r.cannot.length?`<div><b class="adm-ng">できないこと</b><ul>${r.cannot.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
       </div>
-      <div class="adm-people">${ps.length?ps.map(chip).join(""):`<span class="note">${!canSee&&r.k!=="owner"?"ほかの人の権限は、持ち主と編集者だけが確認できます":r.k==="viewer"?"閲覧のみの人はアプリに記録が残らないため、ここには表示されません。「共有」メニューで確認してください":"この権限の人はいません"}</span>`}</div>
+      <div class="adm-people">${ps.length?ps.map(chip).join(""):`<span class="note">${!canSee&&r.k!=="owner"?"ほかの人の権限は、持ち主と編集者だけが確認できます":r.k==="viewer"?"閲覧のみの人はアプリに記録が残らないため、ここには表示されません。利用者名簿で確認してください":"この権限の人はいません"}</span>`}</div>
     </section>`; };
   const unknown=by.unknown||[];
   return `<div class="stack settings-page man">
     <div class="row"><button class="btn small" data-setpage="">← 設定に戻る</button></div>
     <div class="card"><h2 style="margin:0 0 6px">管理：権限と公開先</h2>
-      <p class="note" style="margin:0">このアプリを使っている人と、権限ごとにできることです。人を招待したり権限を変えたりするのは、画面上部の「共有」メニューから行います。</p>
+      <p class="note" style="margin:0">このアプリを使っている人と、権限ごとにできることです。人を追加したり権限を変えたりするのは、持ち主が利用者名簿（Supabase）で行います。</p>
       ${state.userKnown?`<p style="margin:10px 0 0">あなたの権限：<b>${esc(mineInfo?mineInfo.label:"確認できません")}</b></p>`:`<p class="note" style="margin:10px 0 0">この表示では、利用者の情報を確認できません。</p>`}
       ${canSee?`<div class="row" style="margin-top:10px;gap:10px"><button class="btn small ro-ok" data-adm="reload" ${state.rolesBusy?"disabled":""}>${state.rolesBusy?"確認しています…":"最新の状態にする"}</button>${state.rolesAt?`<span class="note">${state.rolesAt.getMonth()+1}/${state.rolesAt.getDate()} ${String(state.rolesAt.getHours()).padStart(2,"0")}:${String(state.rolesAt.getMinutes()).padStart(2,"0")} に確認</span>`:""}</div>`:""}
     </div>
     ${ROLE_INFO.map(group).join("")}
     ${canSee&&unknown.length?`<section class="card adm-role"><div class="row between"><h3>権限を確認できない人</h3><span class="pill">${unknown.length}人</span></div>
-      <p class="note" style="margin:4px 0 8px">共有をやめた人や、プロジェクト経由で使っている人などは、権限が分からないことがあります。「共有」メニューで確認してください。</p>
+      <p class="note" style="margin:4px 0 8px">共有をやめた人や、プロジェクト経由で使っている人などは、権限が分からないことがあります。利用者名簿で確認してください。</p>
       <div class="adm-people">${unknown.map(chip).join("")}</div></section>`:""}
     ${state.me.isOwner?`<section class="card adm-role"><h3>データの書き出し（引っ越し用）</h3>
       <p class="note" style="margin:4px 0 8px">研修先・経費・修了書・名刺・設定・編集履歴と、すべての画像を1つのファイル（kenshu-export.json）にまとめて保存します。Vercel版へ引っ越すときに使います。</p>
       <div class="row" style="gap:10px"><button class="btn small" data-adm="export" ${state.exportBusy?"disabled":""}>${state.exportBusy?"書き出しています…":"すべて書き出す"}</button>${state.exportMsg?`<span class="note">${esc(state.exportMsg)}</span>`:""}</div></section>`:""}
     <div class="man-notes"><b>ご注意</b><ul>
-      <li>ここに出るのは、一度でもこのアプリを開いた人（と経費を入れた人）です。招待されてまだ開いていない人と、閲覧のみの人は「共有」メニューで確認してください。</li>
-      <li>権限の確認は目安です。実際にできるかどうかは、Claudeの共有設定で決まります。</li>
+      <li>ここに出るのは、一度でもこのアプリを開いた人（と経費を入れた人）です。名簿に追加されてまだ開いていない人と、閲覧のみの人は利用者名簿で確認してください。</li>
+      <li>権限の確認は目安です。実際にできるかどうかは、利用者名簿の権限で決まります。</li>
     </ul></div>
   </div>`;
 }
@@ -1577,7 +1578,7 @@ function ocrLoad(x, rest, name, note, total){
   render(); $("#exForm")?.scrollIntoView({behavior:"smooth",block:"start"});
 }
 const OCR_ERR={
-  not_granted:"Claudeによる読み取りが許可されていません。", sampling_disabled:"このアカウントではClaudeによる読み取りが使えません。",
+  not_granted:"Claudeによる読み取りが使えません（AIの設定がまだ済んでいません）。持ち主に確認してください。", sampling_disabled:"このアカウントではClaudeによる読み取りが使えません。",
   images_unavailable:"この画面では画像の読み取りが使えません。", image_rejected:"このファイルは読み取れませんでした（大きすぎる・形式が違うなど）。",
   rate_limited:"Claudeの利用が混み合っているか、利用上限に達しています。しばらくしてからお試しください。",
   pdf:"PDFを開けませんでした。ファイルが壊れていないか確認してください。"
