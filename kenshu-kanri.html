@@ -1284,13 +1284,41 @@ function adminView(){
     ${canSee&&unknown.length?`<section class="card adm-role"><div class="row between"><h3>権限を確認できない人</h3><span class="pill">${unknown.length}人</span></div>
       <p class="note" style="margin:4px 0 8px">共有をやめた人や、プロジェクト経由で使っている人などは、権限が分からないことがあります。「共有」メニューで確認してください。</p>
       <div class="adm-people">${unknown.map(chip).join("")}</div></section>`:""}
+    ${state.me.isOwner?`<section class="card adm-role"><h3>データの書き出し（引っ越し用）</h3>
+      <p class="note" style="margin:4px 0 8px">研修先・経費・修了書・名刺・設定・編集履歴と、すべての画像を1つのファイル（kenshu-export.json）にまとめて保存します。Vercel版へ引っ越すときに使います。</p>
+      <div class="row" style="gap:10px"><button class="btn small" data-adm="export" ${state.exportBusy?"disabled":""}>${state.exportBusy?"書き出しています…":"すべて書き出す"}</button>${state.exportMsg?`<span class="note">${esc(state.exportMsg)}</span>`:""}</div></section>`:""}
     <div class="man-notes"><b>ご注意</b><ul>
       <li>ここに出るのは、一度でもこのアプリを開いた人（と経費を入れた人）です。招待されてまだ開いていない人と、閲覧のみの人は「共有」メニューで確認してください。</li>
       <li>権限の確認は目安です。実際にできるかどうかは、Claudeの共有設定で決まります。</li>
     </ul></div>
   </div>`;
 }
-document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("[data-adm]"); if(!b) return; if(b.dataset.adm==="reload") loadRoles(); });
+document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("[data-adm]"); if(!b) return; if(b.dataset.adm==="reload") loadRoles(); if(b.dataset.adm==="export") exportAll(); });
+async function exportAll(){
+  if(state.exportBusy||!state.rawDb||!state.me.isOwner) return;
+  if(!state.downloads){ toast("この表示ではファイル保存が使えません"); return; }
+  state.exportBusy=true; state.exportMsg=""; render();
+  try{
+    const docs=[], cols=["clients","expenses","certificates","cards","routes","calsync","members","meta","settings"];
+    peopleIds().forEach(uid=>cols.push(`history/${uid}/log`));
+    for(const c of cols){ const snap=await state.rawDb.collection(c).get(); snap.docs.forEach(d=>docs.push({path:c+"/"+d.id, data:JSON.parse(JSON.stringify(d.data()))})); }
+    const blobs=[];
+    if(state.assets){
+      const l=await state.assets.list(); const list=(l&&l.assets)||[];
+      for(let i=0;i<list.length;i++){
+        const a=list[i]; state.exportMsg=`画像 ${i+1}/${list.length}`; render();
+        const r=await fetch(a.url||("/_blob/"+a.id)); if(!r.ok) continue;
+        const bl=await r.blob();
+        const b64=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(",")[1]||""); fr.onerror=rej; fr.readAsDataURL(bl); });
+        blobs.push({id:a.id, type:bl.type||a.contentType||"application/octet-stream", b64});
+      }
+    }
+    const out={app:"kenshu-kanri", exportedAt:new Date().toISOString(), ownerId:state.me.id, docs, blobs};
+    await state.downloads.save({filename:"kenshu-export.json", data:new Blob([JSON.stringify(out)],{type:"application/json"})});
+    state.exportMsg=`データ ${docs.length}件・画像 ${blobs.length}枚を書き出しました`;
+  }catch(e){ console.error(e); state.exportMsg=(e&&(e.code==="declined"||e.code==="dismissed"))?"保存をやめました":"書き出せませんでした"; }
+  state.exportBusy=false; render();
+}
 
 /* ---------- 設定 ---------- */
 function settingsView(){
