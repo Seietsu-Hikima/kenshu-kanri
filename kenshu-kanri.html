@@ -741,11 +741,17 @@ function guessName(summary){
   return z2h(summary).replace(/【[^】]*】|（[^）]*）|\([^)]*\)/g," ").replace(/第\s*\d+\s*回|\d+\s*回目/g," ")
     .replace(/研修|講師|小屋|予定|様|MG|対面|アフター|OJT/gi," ").replace(/[\s　・/]+/g," ").trim() || "新しい研修先";
 }
-function matchClient(summary){
+function matchClient(summary, date){
   const t=normName(summary); let best=null, bl=0;
   state.clients.forEach(c=>{ const n=normName(c.name); if(n && t.includes(n) && n.length>bl){ best=c; bl=n.length; } });
+  // 名前で見つからないとき（研修先の名前を変えた場合など）は、同じ日に予定が入っている研修先を探す
+  if(!best && date){
+    const hits=state.clients.filter(c=>[...(c.sessions||[]),...(c.ojtSessions||[])].some(s=>s&&s.date===date));
+    if(hits.length===1) best=hits[0];
+  }
   return best;
 }
+const sameUpd=(a,b)=>String(a||"").replace(/\.\d+Z$/,"Z")===String(b||"").replace(/\.\d+Z$/,"Z");
 function calEvents(){
   const m=new Map();
   Object.values(cal.byQuery).forEach(list=>(list||[]).forEach(e=>{ if(e&&e.id&&e.status!=="cancelled"&&isTraining(e.summary)) m.set(e.id,e); }));
@@ -754,7 +760,9 @@ function calEvents(){
 // 研修先と回の初期値（または利用者が選び直した値）
 function calChoice(e){
   const w=evWhen(e), ed=calEdit[e.id]||{};
-  const auto=matchClient(e.summary);
+  const rec=state.calsync[e.id];
+  const prev=rec&&rec.status==="accepted"&&rec.clientId ? state.clients.find(x=>x.id===rec.clientId) : null;
+  const auto=prev||matchClient(e.summary, w.date);
   const clientId = ed.clientId || (auto?auto.id:"__new");
   const c = state.clients.find(x=>x.id===clientId);
   const kind = ed.kind || ((/OJT/i.test(z2h(e.summary||"")) || (c && !hasTraining(c) && ojtOn(c)))?"ojt":"train");
@@ -766,7 +774,7 @@ function calChoice(e){
 function calPending(){
   return calEvents().filter(e=>{
     const rec=state.calsync[e.id];
-    if(rec && rec.updated===e.updated) return false;          // 判断済み（その後カレンダー側で変更なし）
+    if(rec && sameUpd(rec.updated, e.updated)) return false;         // 判断済み（その後カレンダー側で変更なし）
     const ch=calChoice(e);
     if(ch.c){ const s=sessList(ch.c,ch.kind)[ch.no-1]; if(s && s.date===ch.date && (!ch.time || String(s.time||"").slice(0,5)===ch.time.slice(0,5))) return false; }   // すでに反映済み
     return true;
