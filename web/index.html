@@ -2499,6 +2499,7 @@ async function bcSave(){
 /* 画面 */
 function bcZone(){
   const o=state.cardOcr||{};
+  if(!state.sample) return "";   // AI読み取りを使わないときは画像の枠を出さない（名刺はClaudeの会話に貼って登録する）
   const icon=`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="11" r="2.2"/><path d="M5.2 16c.6-1.6 1.8-2.4 3.3-2.4s2.7.8 3.3 2.4M14 10h5M14 13h4"/></svg>`;
   return `<div class="ocr">
     <input type="file" id="bc-file" accept="image/*" multiple hidden>
@@ -2642,7 +2643,7 @@ document.addEventListener("click", async ev=>{
     toast("別の人として記録しました"); return; }
 });
 document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.closest(".card-drop"); if(!z) return; ev.preventDefault(); z.classList.remove("drag"); const fs=ev.dataTransfer&&ev.dataTransfer.files; if(fs&&fs.length) bcFiles(fs); });
-document.addEventListener("paste", ev=>{ if(state.view!=="cards"||state.readonly) return; const fs=[...((ev.clipboardData&&ev.clipboardData.files)||[])].filter(f=>/^image\//.test(f.type)); if(!fs.length) return; ev.preventDefault(); bcFiles(fs); });
+document.addEventListener("paste", ev=>{ if(state.view!=="cards"||state.readonly||!state.sample) return; const fs=[...((ev.clipboardData&&ev.clipboardData.files)||[])].filter(f=>/^image\//.test(f.type)); if(!fs.length) return; ev.preventDefault(); bcFiles(fs); });
 
 /* ---------- 利用者（メンバー）・経費の持ち主・編集履歴 ---------- */
 // 名前は保存しない（id だけ保存し、表示のたびに user.profiles で名前にする）
