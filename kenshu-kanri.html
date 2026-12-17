@@ -1359,6 +1359,11 @@ function settingsView(){
         <span class="set-txt"><b>よくある質問</b><span class="note">困ったとき・分からないときの答え（${FAQ.length}問）</span></span>
         <span class="set-arrow" aria-hidden="true">›</span>
       </button>
+      ${window.kkLogout?`<button class="set-item" type="button" onclick="kkLogout()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg>
+        <span class="set-txt"><b>ログアウト</b><span class="note">${esc(window.kkMe?(window.kkMe.name?window.kkMe.name+"（"+window.kkMe.email+"）":window.kkMe.email):"")} でログイン中</span></span>
+        <span class="set-arrow" aria-hidden="true">›</span>
+      </button>`:""}
     </div></div>`;
 }
 function sessTable(c, kind){

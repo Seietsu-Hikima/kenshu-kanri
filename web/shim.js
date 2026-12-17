@@ -103,10 +103,7 @@
     }
     me = data;
     hideOverlay();
-    onBody(() => {
-      const b = document.createElement("button"); b.id = "kk-logout"; b.type = "button";
-      b.textContent = `ログアウト（${me.name || me.email}）`; b.onclick = logout; document.body.appendChild(b);
-    });
+    window.kkMe = { name: me.name || "", email: me.email || session.user.email || "" };   // 設定画面のログアウトボタンで使う
     sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") location.replace("/"); });
     await swReady();
     startRealtime();
