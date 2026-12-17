@@ -5,5 +5,5 @@ self.KK_CONFIG = {
   supabaseKey: "sb_publishable_Ypo9KiG_p68yZdLnWW-Lmw_DepbOf3f",
   bucket: "blobs",
   // Googleカレンダー連携用の OAuth クライアント ID（公開してよい値）。空のときはカレンダー連携を出さない。
-  googleClientId: "",
+  googleClientId: "236515872768-cd9j0a1obejturgu3pe9raj4vumbv1h3.apps.googleusercontent.com",
 };
