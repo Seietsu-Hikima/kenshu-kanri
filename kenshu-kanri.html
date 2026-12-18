@@ -237,6 +237,44 @@ td.payee{min-width:7em;max-width:12em}
 .crumb span:last-child{color:var(--fg)}
 .today{display:flex;align-items:center;gap:8px}
 .today .chip{background:var(--ink-soft);color:var(--ink);font-weight:700;font-size:12px;padding:2px 8px;border-radius:4px}
+/* 検収書 */
+.insp-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:700px){.insp-types{grid-template-columns:minmax(0,1fr)}}
+.insp-type{border:1.5px solid var(--line);border-radius:var(--r);padding:14px 16px;background:var(--surface);cursor:pointer;text-align:left;font:inherit;color:var(--fg);display:flex;flex-direction:column;gap:4px}
+.insp-type:hover{border-color:var(--ink)}
+.insp-type[aria-pressed="true"]{border-color:var(--ink);background:var(--ink-soft)}
+.insp-type .tg{align-self:flex-start;color:#fff;font-size:11px;padding:1px 8px;border-radius:4px}
+.insp-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:1100px){.insp-wrap{grid-template-columns:minmax(0,1fr)}}
+.insp-form .opt{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--fg);font-weight:500}
+.insp-form .opt label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.insp-form .opt input{width:auto}
+.insp-form .sub{font-size:12px;color:var(--muted);font-weight:600;margin:4px 0 -6px}
+.insp-prev{position:sticky;top:12px;background:#dfe5ec;border-radius:var(--r);padding:12px}
+.insp-prev .fit{overflow:hidden}
+.insp-prev .ksheet{transform-origin:top left;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.ksheet{width:794px;height:1123px;background:#fff;color:#222;padding:50px 66px 40px;box-sizing:border-box;font-family:"Noto Sans JP",sans-serif;font-size:13px;line-height:1.6;position:relative}
+.ksheet .tag{display:inline-block;color:#fff;font-size:11px;padding:1px 9px;border-radius:4px}
+.ksheet h1{text-align:center;font-size:24px;letter-spacing:.3em;margin:14px 0 0;padding-bottom:12px;border-bottom:3px solid #1f3b5c;font-weight:700;white-space:nowrap}
+.ksheet .iss{text-align:right;margin-top:14px;font-size:12.5px}
+.ksheet .hd{display:flex;justify-content:space-between;align-items:flex-start;margin-top:8px;gap:20px}
+.ksheet .to{font-size:17px;border-bottom:1.5px solid #333;width:350px;padding-bottom:3px;word-break:break-all}
+.ksheet .from{text-align:right;font-size:12px;line-height:1.75}
+.ksheet .lead{margin:14px 0 12px;font-size:12.5px;line-height:1.75}
+.ksheet table{width:100%;border-collapse:collapse}
+.ksheet th{background:#e9eef5;text-align:left;vertical-align:top;width:150px;padding:7px 12px;border:1.5px solid #9aa3ad;font-weight:700;font-size:13.5px}
+.ksheet td{padding:7px 12px;border:1.5px solid #9aa3ad;vertical-align:top;font-size:13.5px;line-height:1.75}
+.ksheet td.pre{white-space:pre-wrap;word-break:break-all}
+.ksheet .cb{display:inline-block;width:12px;height:12px;border:1.3px solid #333;margin:0 4px 0 0;vertical-align:-1px;position:relative;background:#fff}
+.ksheet .cb.on::after{content:"";position:absolute;left:3px;top:-1px;width:4px;height:8px;border:solid #111;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ksheet .op{margin-right:14px;white-space:nowrap}
+.ksheet .box{border:2px solid #1f4e79;margin-top:16px;padding:12px 22px 18px}
+.ksheet .box .bt{font-weight:700;font-size:14px}
+.ksheet .box .bl{font-size:12.5px;margin:4px 0 10px}
+.ksheet .box table th{width:110px}
+.ksheet .box td.seal{width:120px;padding:6px 12px}
+.ksheet .box .sealin{width:96px;height:96px;border:1px dashed #999;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px}
+.ksheet .notes{font-size:11px;color:#444;margin-top:12px;line-height:1.7}
 .content{max-width:1560px;padding-block:14px 60px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
 .content>h1{margin:6px 0 22px}
 @media (max-width:760px){
@@ -638,7 +676,7 @@ async function maybeIssue(c, people){
 
 /* ---------- views ---------- */
 // 中身をこれから作る画面（いまは見出しだけ）
-const EMPTY_VIEWS={aischool:"AIスクール", aiadvisor:"AI顧問", consult:"コンサル", inspect:"検収書"};
+const EMPTY_VIEWS={aischool:"AIスクール", aiadvisor:"AI顧問", consult:"コンサル"};
 function render(){
   document.querySelectorAll(".side [data-view]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.view===state.view)));
   { const nb=document.querySelector('.side .nav-item[data-view="certs"]'); if(nb){
@@ -650,7 +688,7 @@ function render(){
     if(tip) nb.title=tip; else nb.removeAttribute("title"); } }
   const TT={home:"ホーム",clients:"スクール（旧）",aischool:"AIスクール",aiadvisor:"AI顧問",consult:"コンサル",expenses:"経費精算",certs:"修了書",inspect:"検収書",cards:"名刺",settings:"設定"};
   const sc=state.view==="clients"&&state.clients.find(c=>c.id===state.selected);
-  $("#pageTitle").textContent = state.view==="settings"?"設定":state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="cards"?"名刺を管理する":state.view==="clients"?"スクール（旧）の研修先を管理する":EMPTY_VIEWS[state.view]?EMPTY_VIEWS[state.view]:"ホーム";
+  $("#pageTitle").textContent = state.view==="settings"?"設定":state.view==="expenses"?"経費を入力・精算する":state.view==="certs"?"修了書の発行記録":state.view==="cards"?"名刺を管理する":state.view==="clients"?"スクール（旧）の研修先を管理する":state.view==="inspect"?"検収書を作成・発行する":EMPTY_VIEWS[state.view]?EMPTY_VIEWS[state.view]:"ホーム";
   const cr=$("#crumb"); cr.textContent=TT[state.view]; cr.parentElement.querySelectorAll(".x").forEach(n=>n.remove());
   if(sc){ const s2=document.createElement("span"); s2.className="x"; s2.textContent=sc.name; cr.after(s2); }
   if(state.view==="settings"&&state.settingsPage==="history"){ const s2=document.createElement("span"); s2.className="x"; s2.textContent="編集履歴"; cr.after(s2); }
@@ -674,6 +712,7 @@ function renderInner(v){
   if(state.view==="certs") v.innerHTML = certsView();
   if(state.view==="settings") v.innerHTML = settingsView();
   if(state.view==="cards") v.innerHTML = cardsView();
+  if(state.view==="inspect"){ v.innerHTML = inspectView(); requestAnimationFrame(inspFit); }
   if(EMPTY_VIEWS[state.view]) v.innerHTML = `<div class="empty"><b>${esc(EMPTY_VIEWS[state.view])}</b>まだ中身はありません。これから作っていきます。</div>`;
   document.querySelectorAll("#view input, #view select, #view textarea, #view button.w").forEach(el=>{ if(state.readonly&&!el.matches("[data-cq],[data-fx],[data-manq],[data-faqq],.ro-ok")) el.disabled=true; });
 }
@@ -1320,7 +1359,7 @@ async function exportAll(){
   if(!state.downloads){ toast("この表示ではファイル保存が使えません"); return; }
   state.exportBusy=true; state.exportMsg=""; render();
   try{
-    const docs=[], cols=["clients","expenses","certificates","cards","routes","calsync","members","meta","settings"];
+    const docs=[], cols=["clients","expenses","certificates","inspections","cards","routes","calsync","members","meta","settings"];
     peopleIds().forEach(uid=>cols.push(`history/${uid}/log`));
     for(const c of cols){ const snap=await state.rawDb.collection(c).get(); snap.docs.forEach(d=>docs.push({path:c+"/"+d.id, data:JSON.parse(JSON.stringify(d.data()))})); }
     const blobs=[];
@@ -2653,6 +2692,219 @@ document.addEventListener("click", async ev=>{
 document.addEventListener("drop", ev=>{ const z=ev.target.closest&&ev.target.closest(".card-drop"); if(!z) return; ev.preventDefault(); z.classList.remove("drag"); const fs=ev.dataTransfer&&ev.dataTransfer.files; if(fs&&fs.length) bcFiles(fs); });
 document.addEventListener("paste", ev=>{ if(state.view!=="cards"||state.readonly||!state.sample) return; const fs=[...((ev.clipboardData&&ev.clipboardData.files)||[])].filter(f=>/^image\//.test(f.type)); if(!fs.length) return; ev.preventDefault(); bcFiles(fs); });
 
+/* ---------- 検収書（3種類から選んで入力 → 発行） ---------- */
+const INSP_FROM={co:"最適AI株式会社", addr1:"大阪府大阪市中央区北浜 3-1-22", addr2:"あいおいニッセイ同和損保淀屋橋ビル 9 階"};
+const INSP_TYPES={
+  advisor:{label:"AI顧問用", color:"#2e7d5b", title:"AI顧問 月次業務報告書 兼 検収書", work:"顧問業務",
+    lead:"下記のとおり当月の顧問業務を実施いたしましたので、ご報告いたします。内容をご確認のうえ、検収確認欄へのご記入をお願いいたします。",
+    confirm:"上記の顧問業務の実施を確認し、検収いたしました。",
+    note:"※本書は、対象月の顧問業務を実施したことの確認をもって、当月分の検収完了となります。",
+    plans:[["p1","AI顧問プラン（月額）"],["p2","AI顧問プレミアムプラン（月額）"],["p3","AI顧問 特例3か月"],["other","その他"]]},
+  consult:{label:"コンサルティング用", color:"#7a4a1e", title:"コンサルティング 月次業務報告書 兼 検収書", work:"コンサルティング業務",
+    lead:"下記のとおり当月のコンサルティング業務を実施いたしましたので、ご報告いたします。内容をご確認のうえ、検収確認欄へのご記入をお願いいたします。",
+    confirm:"上記のコンサルティング業務の実施を確認し、検収いたしました。",
+    note:"※本書は、対象月のコンサルティング業務を実施したことの確認をもって、当月分の検収完了となります。",
+    plans:[["c20","コンサルティングプラン 20万円（入門）"],["c35","コンサルティングプラン 35万円（標準）"],["c70","コンサルティングプラン 70万円（上位）"]]},
+  school:{label:"スクール用", color:"#1f4e79", title:"研修実施完了報告書 兼 検収書", work:"研修",
+    lead:"下記のとおり研修を実施いたしましたので、ご報告いたします。内容をご確認のうえ、検収確認欄へのご記入をお願いいたします。",
+    confirm:"上記研修の実施を確認し、検収いたしました。",
+    note:"※本書は、予定していた研修をすべて実施したことの確認をもって検収完了となります。",
+    plans:[["online4","オンライン型（バイブコーディング基礎講座）全4回"],["mach","マッハプラン（1回・1日6時間・1名）"],["other","その他"]]},
+};
+const INSP_ST=[["issued","発行済"],["sent","送付済"],["accepted","検収済"],["void","取消"]];
+state.insp=[]; state.inspDraft=null;
+const iy=s=>{ if(!s) return "　　　 年　　 月　　 日"; const [y,m,d]=s.split("-").map(Number); return `${y} 年 ${m} 月 ${d} 日`; };
+const imd=s=>{ if(!s) return "　　 月　　 日"; const [,m,d]=s.split("-").map(Number); return `${m} 月 ${d} 日`; };
+const iym=s=>{ if(!s) return "　　　 年　　 月分"; const [y,m]=s.split("-").map(Number); return `${y} 年 ${m} 月分`; };
+const iv=(v,w=3)=>{ const t=String(v??"").trim(); return t?esc(t):"　".repeat(w); };
+const iyen=v=>{ const n=Number(String(v??"").replace(/[,，円\s]/g,"")); return v!==""&&v!=null&&isFinite(n)&&n>0?n.toLocaleString():"　　　　　　　"; };
+const itax=v=>{ const n=Number(String(v??"").replace(/[,，円\s]/g,"")); return isFinite(n)&&n>0?Math.floor(n*1.1):""; };
+const icb=(on,t)=>`<span class="op"><span class="cb${on?" on":""}"></span>${t}</span>`;
+function inspSheet(d){
+  const T=INSP_TYPES[d.type]; if(!T) return "";
+  const mts=[d.mt1,d.mt2,d.mt3]; const mtn=mts.filter(Boolean).length;
+  const meet=`${imd(d.mt1)}・${imd(d.mt2)}・${imd(d.mt3)}（計 ${mtn||"　"} 回）`;
+  const planOpts=T.plans.map(([v,t])=>icb(d.plan===v, v==="other"?`その他（${d.plan==="other"?iv(d.planOther,6):"　".repeat(6)}）`:esc(t)));
+  const amt=(pre)=>`${pre} ${iyen(d.amount)} 円（税抜）／ ${pre==="金"?"金 ":""}${iyen(itax(d.amount))} 円（税込）`;
+  let rows="";
+  if(d.type==="advisor"){
+    rows=`<tr><th>プラン</th><td>${planOpts.slice(0,2).join("")}<br>${planOpts.slice(2).join("")}</td></tr>
+      <tr><th>契約番号</th><td>${iv(d.contractNo,1)}</td></tr>
+      <tr><th>契約期間</th><td>${iy(d.termFrom)} 〜 ${iy(d.termTo)}（以後は自動更新）</td></tr>
+      <tr><th>対象月</th><td>${iym(d.month)}（契約 ${iv(d.monthNo,2)} か月目）</td></tr>
+      <tr><th>定例ミーティング</th><td>${meet}</td></tr>
+      <tr><th>相談対応</th><td>チャット・メール等 ${iv(d.consults,2)} 件</td></tr>
+      <tr><th>実施内容</th><td class="pre" style="height:190px">${esc(d.content||"")}</td></tr>
+      <tr><th>金額</th><td>${amt("月額")}</td></tr>`;
+  } else if(d.type==="consult"){
+    rows=`<tr><th>プラン</th><td>${planOpts.join("<br>")}</td></tr>
+      <tr><th>契約番号</th><td>${iv(d.contractNo,1)}</td></tr>
+      <tr><th>契約期間</th><td>${icb(d.termKind==="first","初回期間")}${icb(d.termKind==="renew",`更新期間（第 ${d.termKind==="renew"?iv(d.termPeriodNo,2):"　　"} 期）`)}<br>${iy(d.termFrom)} 〜 ${iy(d.termTo)}</td></tr>
+      <tr><th>対象月</th><td>${iym(d.month)}（当期 ${iv(d.monthNo,2)} か月目／3か月）</td></tr>
+      <tr><th>定例ミーティング</th><td>${meet}</td></tr>
+      <tr><th>実施内容</th><td class="pre" style="height:160px">${esc(d.content||"")}</td></tr>
+      <tr><th>成果物</th><td class="pre">${esc(d.deliverable||"")}</td></tr>
+      <tr><th>金額</th><td>${amt("月額")}</td></tr>`;
+  } else {
+    const to=d.to2?((d.from&&d.from.slice(0,4)!==d.to2.slice(0,4))?iy(d.to2):imd(d.to2)):"　　 月　　 日";
+    rows=`<tr><th>研修名</th><td>${planOpts.slice(0,1).join("")}<br>${planOpts.slice(1).join("")}</td></tr>
+      <tr><th>見積・契約番号</th><td>${iv(d.contractNo,1)}</td></tr>
+      <tr><th>受講日・時間</th><td>${iy(d.from)} 〜 ${to}（全 ${iv(d.sessions,2)} 回・計 ${iv(d.hours,2)} 時間）</td></tr>
+      <tr><th>実施形式</th><td>${icb(d.mode==="face","対面")}${icb(d.mode==="online","オンライン")}${icb(d.mode==="mixed","併用")}</td></tr>
+      <tr><th>受講者数</th><td>${iv(d.people,2)} 名</td></tr>
+      <tr><th>担当講師</th><td>${iv(d.trainer,1)}</td></tr>
+      <tr><th>実施内容</th><td class="pre" style="height:56px">${esc(d.content||"")}</td></tr>
+      <tr><th>提供物</th><td>${icb(d.pCert,`受講証明書（ ${d.pCert?iv(d.pCertN,2):"　　"} 名分）`)}${icb(d.pMat,"研修資料")}${icb(d.pWork,"ワーク成果物")}<br>${icb(d.pPrompt,"プロンプト集")}${icb(d.pOther,`その他（${d.pOther?iv(d.pOtherT,6):"　".repeat(6)}）`)}</td></tr>
+      <tr><th>契約金額</th><td>${amt("金")}</td></tr>
+      <tr><th>変更・特記事項</th><td class="pre">${esc(d.remarks||"")}</td></tr>`;
+  }
+  return `<div class="ksheet">
+    <span class="tag" style="background:${T.color}">${esc(T.label)}</span>
+    <h1>${esc(T.title)}</h1>
+    <div class="iss">発行日：${iy(d.issueDate)}　／　No. ${esc(d.no||"")}</div>
+    <div class="hd"><div class="to">${d.to?esc(d.to):"　"}　御中</div>
+      <div class="from">${esc(INSP_FROM.co)}<br>${esc(INSP_FROM.addr1)}<br>${esc(INSP_FROM.addr2)}<br>担当：${esc(d.staff||"")}</div></div>
+    <div class="lead">${esc(T.lead)}</div>
+    <table>${rows}</table>
+    <div class="box"><div class="bt">検収確認欄（お客様ご記入）</div><div class="bl">${esc(T.confirm)}</div>
+      <table><tr><th>検収日</th><td>　　　 年　　 月　　 日</td><td class="seal" rowspan="3"><div class="sealin">印</div></td></tr>
+        <tr><th>会社名・部署</th><td></td></tr><tr><th>ご氏名</th><td></td></tr></table></div>
+    <div class="notes">${esc(T.note)}<br>※ご返送は、GMOサインにて押印のうえお送りください。</div>
+  </div>`;
+}
+function inspForm(d){
+  const T=INSP_TYPES[d.type];
+  const F=(k,l,t="text",a="")=>`<label class="f">${l}<input id="if-${k}" data-if="${k}" type="${t}" value="${esc(d[k]??"")}" ${a}></label>`;
+  const TA=(k,l,ph="",rows=4)=>`<label class="f">${l}<textarea id="if-${k}" data-if="${k}" rows="${rows}" placeholder="${esc(ph)}">${esc(d[k]||"")}</textarea></label>`;
+  const R=(k,l,opts)=>`<div class="f" style="font-size:12px;color:var(--muted);font-weight:500;display:flex;flex-direction:column;gap:6px">${l}<div class="opt">${opts.map(([v,t])=>`<label><input type="radio" name="if-${k}" data-if="${k}" value="${v}" ${d[k]===v?"checked":""}>${esc(t)}</label>`).join("")}</div></div>`;
+  const C=(k,t)=>`<label><input type="checkbox" id="if-${k}" data-if="${k}" ${d[k]?"checked":""}>${esc(t)}</label>`;
+  const meet=`<div class="sub">定例ミーティング（日付を入れた数が「計○回」になります）</div><div class="grid g3">${F("mt1","1回目","date")}${F("mt2","2回目","date")}${F("mt3","3回目","date")}</div>`;
+  const amt=(l)=>`<div class="grid g2">${F("amount",l+"（税抜・円）","text",'inputmode="numeric" placeholder="例：100000"')}<label class="f">税込（自動計算・10%）<input id="if-taxed" value="${esc(itax(d.amount)?itax(d.amount).toLocaleString():"")}" disabled></label></div>`;
+  const cl=state.clients.find(c=>c.name===d.to);
+  let body="";
+  if(d.type==="advisor"){
+    body=`${R("plan","プラン",T.plans)}${d.plan==="other"?F("planOther","その他の内容"):""}
+      ${F("contractNo","契約番号")}
+      <div class="grid g2">${F("termFrom","契約期間（開始）","date")}${F("termTo","契約期間（終了）","date")}</div>
+      <div class="grid g2">${F("month","対象月","month")}${F("monthNo","契約何か月目","number",'min="1"')}</div>
+      ${meet}${F("consults","相談対応（チャット・メール等の件数）","number",'min="0"')}
+      ${TA("content","実施内容","例：\n・業務へのAI活用状況のヒアリングと改善提案\n・社内向けAI利用ルールの見直し支援",6)}${amt("月額")}`;
+  } else if(d.type==="consult"){
+    body=`${R("plan","プラン",T.plans)}${F("contractNo","契約番号")}
+      ${R("termKind","契約期間の区分",[["first","初回期間"],["renew","更新期間"]])}${d.termKind==="renew"?F("termPeriodNo","更新期間（第何期）","number",'min="1"'):""}
+      <div class="grid g2">${F("termFrom","契約期間（開始）","date")}${F("termTo","契約期間（終了）","date")}</div>
+      <div class="grid g2">${F("month","対象月","month")}${F("monthNo","当期何か月目（3か月中）","number",'min="1" max="3"')}</div>
+      ${meet}${TA("content","実施内容","例：\n・業務プロセスの現状整理と課題の洗い出し\n・AI導入計画（優先業務・スケジュール）の作成",6)}
+      ${TA("deliverable","成果物（ある場合のみ）","",2)}${amt("月額")}`;
+  } else {
+    body=`${cl?`<div class="row"><button type="button" class="btn small w" data-insp="fill">「${esc(cl.name)}」のスクール（旧）の記録から入れる</button><span class="note">受講日・回数・時間・講師・受講者数を入れます</span></div>`:""}
+      ${R("plan","研修名",T.plans)}${d.plan==="other"?F("planOther","その他の研修名"):""}
+      ${F("contractNo","見積・契約番号")}
+      <div class="grid g2">${F("from","受講日（初日）","date")}${F("to2","受講日（最終日）","date")}</div>
+      <div class="grid g2">${F("sessions","全何回","number",'min="1"')}${F("hours","計何時間","number",'min="0" step="0.5"')}</div>
+      ${R("mode","実施形式",[["face","対面"],["online","オンライン"],["mixed","併用"]])}
+      <div class="grid g2">${F("people","受講者数（名）","number",'min="0"')}${F("trainer","担当講師")}</div>
+      ${TA("content","実施内容","",3)}
+      <div class="f" style="font-size:12px;color:var(--muted);font-weight:500;display:flex;flex-direction:column;gap:6px">提供物<div class="opt">${C("pCert","受講証明書")}${C("pMat","研修資料")}${C("pWork","ワーク成果物")}${C("pPrompt","プロンプト集")}${C("pOther","その他")}</div></div>
+      ${d.pCert||d.pOther?`<div class="grid g2">${d.pCert?F("pCertN","受講証明書（何名分）","number",'min="0"'):""}${d.pOther?F("pOtherT","提供物（その他の内容）"):""}</div>`:""}
+      ${amt("契約金額")}${TA("remarks","変更・特記事項","",2)}`;
+  }
+  return `<section class="panel stack insp-form">
+    <div class="row between"><h2>${esc(T.label)}の内容を入力</h2>${d.id?`<span class="note">発行済みの検収書を修正しています</span>`:""}</div>
+    <div class="grid g2">${F("issueDate","発行日","date")}${F("no","No.（受講証明書と同じ番号など）")}</div>
+    <div class="grid g2"><label class="f">宛先の会社名（「御中」は自動で付きます）<input id="if-to" data-if="to" list="insp-clients" value="${esc(d.to||"")}" placeholder="スクール（旧）の研修先から選ぶか、入力"></label>${F("staff","担当者名")}</div>
+    <datalist id="insp-clients">${state.clients.map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist>
+    ${body}
+    <div class="row" style="margin-top:6px"><button type="button" class="btn primary w" data-insp="issue" ${state.inspBusy?"disabled":""}>${d.id?"修正して PDF を保存":"発行して PDF を保存"}</button><button type="button" class="btn w" data-insp="cancel">やめる</button></div>
+  </section>`;
+}
+function inspectView(){
+  const d=state.inspDraft;
+  const types=`<div class="insp-types">${Object.entries(INSP_TYPES).map(([k,T])=>`<button type="button" class="insp-type w" data-insp="type" data-t="${k}" aria-pressed="${d&&d.type===k}"><span class="tg" style="background:${T.color}">${esc(T.label)}</span><b>${esc(T.title)}</b></button>`).join("")}</div>`;
+  const list=[...state.insp].sort((a,b)=>(b.issuedAt||"").localeCompare(a.issuedAt||""));
+  const rows=list.map(r=>{ const T=INSP_TYPES[r.type]||{label:r.type}; const what=r.type==="school"?((T.plans||[]).find(p=>p[0]===r.plan)||["",r.planOther||""])[1]:iym(r.month).replace(/　/g,"");
+    return `<tr${r.status==="void"?' style="opacity:.55"':""}><td>${esc(r.issueDate||"")}</td><td>${esc(r.no||"")}</td><td>${esc(T.label)}</td><td>${esc(r.to||"")}</td><td>${esc(what==="その他"?(r.planOther||"その他"):what)}</td><td style="text-align:right">${itax(r.amount)?itax(r.amount).toLocaleString()+" 円":""}</td>
+      <td><select data-insp-st="${esc(r.id)}" class="w" style="width:auto">${INSP_ST.map(([v,t])=>`<option value="${v}"${(r.status||"issued")===v?" selected":""}>${t}</option>`).join("")}</select></td>
+      <td><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn small" data-insp="pdf" data-id="${esc(r.id)}">PDF</button><button class="btn small w" data-insp="open" data-id="${esc(r.id)}">修正</button><button class="btn small w" data-insp="copy" data-id="${esc(r.id)}">複製</button></span></td></tr>`; }).join("");
+  return `<div class="stack">
+    <section class="panel stack"><h2>検収書を作る</h2><p class="note" style="margin:0">種類を選ぶと記入欄が出ます。入力すると右の見本にその場で反映されます。「検収確認欄」はお客様が記入する欄なので空欄のまま出力されます。</p>${state.readonly?"":types}</section>
+    ${d?`<div class="insp-wrap">${inspForm(d)}<div class="insp-prev"><div class="fit" id="insp-prev">${inspSheet(d)}</div></div></div>`:""}
+    <section class="stack"><h2>発行した検収書（${list.length}件）</h2>
+      ${list.length?`<div class="tablewrap"><table><thead><tr><th>発行日</th><th>No.</th><th>種類</th><th>宛先</th><th>対象月・研修名</th><th>金額（税込）</th><th>状態</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">まだ発行した検収書はありません。</div>`}
+    </section></div>`;
+}
+function inspFit(){
+  const box=document.getElementById("insp-prev"); if(!box) return; const sh=box.querySelector(".ksheet"); if(!sh) return;
+  const s=Math.min(1,box.clientWidth/794); sh.style.transform=`scale(${s})`; box.style.height=(1123*s)+"px";
+}
+window.addEventListener("resize", ()=>inspFit());
+function inspPreview(){
+  const box=document.getElementById("insp-prev"); if(!box||!state.inspDraft) return;
+  box.innerHTML=inspSheet(state.inspDraft); inspFit();
+  const tx=document.getElementById("if-taxed"); if(tx){ const t=itax(state.inspDraft.amount); tx.value=t?t.toLocaleString():""; }
+}
+function inspFileName(d){ const T=INSP_TYPES[d.type]||{label:""}; return `検収書_${T.label.replace("用","")}_${(d.to||"").replace(/[\\/:*?"<>|\s]/g,"")}${d.no?"_"+String(d.no).replace(/[\\/:*?"<>|\s]/g,""):""}.pdf`; }
+async function inspPdf(d){
+  if(!window.html2canvas || !(window.jspdf&&window.jspdf.jsPDF)){ toast("PDFを作る部品を読み込めませんでした。ページを開き直してください"); return; }
+  if(!state.downloads){ toast("この表示ではファイルを保存できません"); return; }
+  const host=document.createElement("div"); host.style.cssText="position:fixed;left:-1200px;top:0;width:794px;height:1123px;"; document.body.appendChild(host);
+  try{
+    host.innerHTML=inspSheet(d); try{ await document.fonts.ready; }catch{}
+    const canvas=await window.html2canvas(host.firstElementChild,{scale:2,backgroundColor:"#ffffff",logging:false});
+    const pdf=new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+    pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297);
+    await state.downloads.save({filename:inspFileName(d), data:pdf.output("blob")});
+  }catch(e){ if(!(e&&(e.code==="declined"||e.code==="dismissed"))){ console.error(e); toast("PDFを保存できませんでした"); } }
+  finally{ host.remove(); }
+}
+const INSP_KEEP=["to","staff","no","contractNo"];
+document.addEventListener("click", async ev=>{
+  const t=ev.target.closest&&ev.target.closest("[data-insp]"); if(!t||state.view!=="inspect") return;
+  const a=t.dataset.insp;
+  if(a==="type"){ const old=state.inspDraft||{}; const nd={type:t.dataset.t, issueDate:todayStr()}; INSP_KEEP.forEach(k=>{ if(old[k]&&!old.id) nd[k]=old[k]; }); if(!nd.staff&&state.me&&state.me.name) nd.staff=state.me.name; state.inspDraft=nd; render(); return; }
+  if(a==="cancel"){ state.inspDraft=null; render(); return; }
+  if(a==="open"||a==="copy"){ const r=state.insp.find(x=>x.id===t.dataset.id); if(!r) return; const nd=JSON.parse(JSON.stringify(r)); ["status","issuedAt","updatedAt","by","statusAt"].forEach(k=>delete nd[k]);
+    if(a==="copy"){ delete nd.id; nd.issueDate=todayStr(); nd.no=""; ["mt1","mt2","mt3","consults","content","deliverable"].forEach(k=>delete nd[k]); if(nd.month){ const [y,m]=nd.month.split("-").map(Number); const n=new Date(y,m,1); nd.month=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}`; } if(nd.monthNo) nd.monthNo=String(Number(nd.monthNo)+1); }
+    state.inspDraft=nd; render(); window.scrollTo({top:0,behavior:"smooth"}); return; }
+  if(a==="pdf"){ const r=state.insp.find(x=>x.id===t.dataset.id); if(r) await inspPdf(r); return; }
+  if(a==="fill"){ const d=state.inspDraft; const c=d&&state.clients.find(x=>x.name===d.to); if(!c) return;
+    const ss=sessList(c,"train").filter(s=>s.date); const ds=ss.map(s=>s.date).sort();
+    if(ds.length){ d.from=ds[0]; d.to2=ds[ds.length-1]; }
+    d.sessions=String(sessList(c,"train").length||"");
+    let mins=0; ss.forEach(s=>{ const m=String(s.time||"").match(/(\d{1,2}):(\d{2})\s*[-〜~]\s*(\d{1,2}):(\d{2})/); if(m) mins+=(+m[3]*60+ +m[4])-(+m[1]*60+ +m[2]); }); if(mins>0) d.hours=String(Math.round(mins/30)/2);
+    const tr=[...new Set(ss.map(s=>s.trainer).filter(Boolean))]; if(tr.length) d.trainer=tr.join("・");
+    const pp=(c.participants||[]).length; if(pp){ d.people=String(pp); }
+    render(); toast("スクール（旧）の記録から入れました。内容を確認してください"); return; }
+  if(a==="issue"){
+    const d=state.inspDraft; if(!d||!state.db||state.inspBusy) return;
+    if(!String(d.to||"").trim()){ toast("宛先の会社名を入れてください"); document.getElementById("if-to")?.focus(); return; }
+    if(!d.plan){ toast(d.type==="school"?"研修名を選んでください":"プランを選んでください"); return; }
+    state.inspBusy=true; render();
+    try{
+      const id=d.id||("k-"+uid()); const prev=state.insp.find(x=>x.id===id);
+      const rec=JSON.parse(JSON.stringify(d)); delete rec.id;
+      rec.status=prev?prev.status||"issued":"issued"; rec.issuedAt=prev?prev.issuedAt:new Date().toISOString(); rec.updatedAt=new Date().toISOString(); rec.by=(state.me&&state.me.id)||"";
+      const i=state.insp.findIndex(x=>x.id===id); if(i>=0) state.insp[i]={id,...rec}; else state.insp.push({id,...rec});
+      await write("inspections/"+id, ()=>state.db.doc("inspections/"+id).set(rec));
+      toast(prev?"検収書を修正しました。PDFを保存します":"検収書を発行しました。PDFを保存します");
+      await inspPdf({id,...rec});
+      state.inspDraft=null;
+    } catch(e){} finally{ state.inspBusy=false; render(); }
+  }
+});
+document.addEventListener("input", ev=>{
+  const el=ev.target; if(!el||!el.dataset||el.dataset.if==null||!state.inspDraft||state.view!=="inspect") return;
+  const k=el.dataset.if; state.inspDraft[k]= el.type==="checkbox"?el.checked:el.value;
+  if(el.type==="radio"||el.type==="checkbox"||k==="to") render(); else inspPreview();
+});
+document.addEventListener("change", async ev=>{
+  const el=ev.target; if(!el||!el.dataset||!el.dataset.inspSt||!state.db) return;
+  const id=el.dataset.inspSt, v=el.value; const r=state.insp.find(x=>x.id===id); if(!r) return;
+  r.status=v; r.statusAt=new Date().toISOString(); render();
+  await write("inspections/"+id, ()=>state.db.doc("inspections/"+id).update({status:v, statusAt:r.statusAt}));
+  toast(`状態を「${(INSP_ST.find(s=>s[0]===v)||["",v])[1]}」にしました`);
+});
+
 /* ---------- 利用者（メンバー）・経費の持ち主・編集履歴 ---------- */
 // 名前は保存しない（id だけ保存し、表示のたびに user.profiles で名前にする）
 const nameReq=new Set(); let nameTimer=null;
@@ -2847,6 +3099,8 @@ render();
     render();
   }, err=>{ state.ready[key]=true; setStatus("データの読み込みが止まりました。ページを開き直してください。"); render(); });
   sub("clients","c","clients"); sub("expenses","e","expenses"); sub("certificates","k","certs");
+  db.collection("inspections").onSnapshot(snap=>{ state.insp=snap.docs.map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))}));
+    const a=document.activeElement; if(state.view==="inspect" && !(a && a.closest && a.closest("#view") && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) render(); }, ()=>{});
   db.collection("routes").onSnapshot(snap=>{ state.routes=snap.docs.map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))})); if(state.view==="expenses"){ const a=document.activeElement; if(a&&a.dataset&&(a.dataset.trf||a.form)) return; render(); } }, ()=>{});
   db.collection("cards").onSnapshot(snap=>{ state.cards=snap.docs.map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))}));
     const a=document.activeElement; if(a && a.closest && a.closest("#view") && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && state.view==="cards" && snap.metadata.hasPendingWrites) return;
